@@ -51,6 +51,7 @@ use Waffle\Commons\Log\Channel\LogChannel;
 use Waffle\Commons\Log\StreamLogger;
 use Waffle\Commons\OpenApi\Command\GenerateCommand;
 use Waffle\Commons\Queue\Envelope\EnvelopeCodec;
+use Waffle\Commons\Queue\QueueObservers;
 use Waffle\Commons\Queue\RedisStreams\RedisFailedMessageStore;
 use Waffle\Commons\Queue\RedisStreams\RedisStreamsQueue;
 use Waffle\Commons\Queue\RedisStreams\StreamOptions;
@@ -210,14 +211,25 @@ $codec = new EnvelopeCodec(
 // qu'un délai d'une seconde couperait (RedisPoolFactory::READ_TIMEOUT vaut pour les autres pools).
 $queuePool = RedisPoolFactory::create($config->getString(key: 'waffle.queue.redis_dsn') ?? 'redis://127.0.0.1:6379', null);
 $queuePrefix = $config->getString(key: 'waffle.queue.prefix') ?? StreamOptions::DEFAULT_PREFIX;
+// Chaque entrée mise de côté comme illisible, et chaque lettre morte que `list()` ignore,
+// est journalisée avec sa raison, jamais son contenu. Pas de compteur ici : l'APCu du
+// processus CLI n'est pas celle que /waffle-metrics lit.
+$queueObservers = new QueueObservers(logger: $workerLogger);
 $app->add(command: new QueueWorkCommand(
     consumer: new RedisStreamsQueue(
         pool: $queuePool,
         codec: $codec,
         clock: $clock,
         options: new StreamOptions(consumer: gethostname() ?: 'waffle', prefix: $queuePrefix),
+        observers: $queueObservers,
     ),
-    failed: new RedisFailedMessageStore(pool: $queuePool, codec: $codec, clock: $clock, prefix: $queuePrefix),
+    failed: new RedisFailedMessageStore(
+        pool: $queuePool,
+        codec: $codec,
+        clock: $clock,
+        prefix: $queuePrefix,
+        observers: $queueObservers,
+    ),
     handlers: $messageHandlers,
     resettable: $container,
     clock: $clock,
