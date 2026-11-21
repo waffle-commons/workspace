@@ -23,6 +23,7 @@ use Waffle\Commons\Console\Command\MemoryAuditCommand;
 use Waffle\Commons\Console\Command\MigrateCommand;
 use Waffle\Commons\Console\Command\MigrationRollbackCommand;
 use Waffle\Commons\Console\Command\MigrationStatusCommand;
+use Waffle\Commons\Console\Command\QueueFailedCommand;
 use Waffle\Commons\Console\Command\QueueWorkCommand;
 use Waffle\Commons\Console\Command\RouteCompileCommand;
 use Waffle\Commons\Console\Command\RouteListCommand;
@@ -215,6 +216,13 @@ $queuePrefix = $config->getString(key: 'waffle.queue.prefix') ?? StreamOptions::
 // est journalisée avec sa raison, jamais son contenu. Pas de compteur ici : l'APCu du
 // processus CLI n'est pas celle que /waffle-metrics lit.
 $queueObservers = new QueueObservers(logger: $workerLogger);
+$failedStore = new RedisFailedMessageStore(
+    pool: $queuePool,
+    codec: $codec,
+    clock: $clock,
+    prefix: $queuePrefix,
+    observers: $queueObservers,
+);
 $app->add(command: new QueueWorkCommand(
     consumer: new RedisStreamsQueue(
         pool: $queuePool,
@@ -223,17 +231,13 @@ $app->add(command: new QueueWorkCommand(
         options: new StreamOptions(consumer: gethostname() ?: 'waffle', prefix: $queuePrefix),
         observers: $queueObservers,
     ),
-    failed: new RedisFailedMessageStore(
-        pool: $queuePool,
-        codec: $codec,
-        clock: $clock,
-        prefix: $queuePrefix,
-        observers: $queueObservers,
-    ),
+    failed: $failedStore,
     handlers: $messageHandlers,
     resettable: $container,
     clock: $clock,
     logger: $workerLogger,
 ));
+// Les lettres mortes : `queue:failed` les liste (sans leur contenu), en retire une ou les purge.
+$app->add(command: new QueueFailedCommand(failed: $failedStore));
 
 exit($app->run());
