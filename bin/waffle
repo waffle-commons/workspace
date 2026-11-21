@@ -204,9 +204,12 @@ $app->add(command: new CompileCommand());
 $workerLogger = new StreamLogger(channel: LogChannel::APP);
 $clock = new SystemClock();
 $messageHandlers = [new EmailHandler(new LogMailer($workerLogger))];
+// La clé de signature (S-B2-02) : vide, les enveloppes ne sont pas signées.
+$queueSigningKey = $config->getString(key: 'waffle.queue.signing_key');
 $codec = new EnvelopeCodec(
     serializer: AppKernelFactory::buildSerializer($root, $workerLogger),
     messages: array_map(static fn(MessageHandlerInterface $handler): string => $handler->handles(), $messageHandlers),
+    signingKey: $queueSigningKey === null || $queueSigningKey === '' ? null : $queueSigningKey,
 );
 // Sans délai de lecture : le worker bloque sur le flux jusqu'à `--wait` millisecondes, ce
 // qu'un délai d'une seconde couperait (RedisPoolFactory::READ_TIMEOUT vaut pour les autres pools).

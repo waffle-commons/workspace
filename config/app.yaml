@@ -102,6 +102,12 @@ waffle:
   queue:
     redis_dsn: '%env(REDIS_DSN)%'      # redis://[:mot-de-passe@]hôte[:port]
     prefix: 'waffle:queue:'            # préfixe des flux, des messages différés et des messages en échec
+    # Clé de signature des enveloppes (S-B2-02), 32 octets ou plus, depuis l'env
+    # WAFFLE_QUEUE_SIGNING_KEY. Facultative : vide, les enveloppes ne sont pas signées.
+    # Définie, chaque enveloppe est signée (HMAC-SHA256) et une entrée sans signature
+    # valide (écrite directement dans Redis, ou modifiée) est mise de côté comme
+    # « tampered », jamais remise à un handler. À définir en production.
+    signing_key: '%env(WAFFLE_QUEUE_SIGNING_KEY)%'
   # Client HTTP sortant (NET-02/03, RFC-024). Une clé absente prend la valeur par
   # défaut du contrat.
   http_client:
