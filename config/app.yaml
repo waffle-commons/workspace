@@ -37,6 +37,13 @@ waffle:
       on_storage_failure: 'open'
       trusted_proxies: []
       redis_dsn: '%env(REDIS_DSN)%'    # redis://[:mot-de-passe@]hôte[:port]
+      # Seau pré-authentification, compté par IP cliente devant le pont
+      # d'authentification : chaque tentative compte, identifiants refusés compris.
+      # Capacité et période reprennent celles du seau principal quand elles manquent.
+      pre_auth:
+        enabled: true
+        capacity: 120
+        period_seconds: 60
     level: 10
     csrf:
       # Clé de signature des jetons CSRF HMAC sans état (Beta-1 / SEC-01), 32 octets

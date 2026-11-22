@@ -458,8 +458,9 @@ final class AppKernelFactory
         // alimentée par `waffle.trusted_hosts` (app.yaml). L'ErrorHandler reste
         // « prepend »-é au-dessus, à dessein : il transforme un rejet d'hôte
         // malformé en réponse JSON 400 propre plutôt qu'en erreur fatale.
-        // Ordre canonique Beta-1 : ErrorHandler → TrustedHost → AnonymousSession →
-        // Routing → Csrf → Security → SecureHeaders → Dispatcher.
+        // Ordre canonique : ErrorHandler → TrustedHost → Cors → AnonymousSession →
+        // RateLimit (pré-auth) → Authentication → RateLimit → Routing → Csrf →
+        // Security → SecureHeaders → Dispatcher.
         $stack->add(middleware: new TrustedHostMiddleware($trustedHosts));
 
         // 5a-cors. CORS fail-closed (SEC-04) — doit précéder le routage pour
@@ -482,14 +483,27 @@ final class AppKernelFactory
         // en CRITICAL non différencié sur le canal générique app.
         $secureLogger = new StreamLogger(channel: LogChannel::SECURITY);
 
+        // 5a-preauth. Limitation de débit pré-authentification (S-A06-01) : un
+        // identifiant refusé lève avant le limiteur post-authentification
+        // (5a-ratelimit), ce seau-ci compte donc chaque tentative par IP cliente,
+        // devinettes comprises.
+        $preAuthRateLimit = RateLimitFactory::preAuthentication(
+            $config,
+            $securityContext,
+            $responseFactory,
+            $secureLogger,
+            $metricsRegistry,
+        );
+        if ($preAuthRateLimit !== null) {
+            $stack->add(middleware: $preAuthRateLimit);
+        }
+
         // 5a-ter. Pont d'Authentification Universel (RFC-021 §3.2) : authentifie
         // la requête entrante (assertion de passerelle / Bearer JWT / clé API),
         // alimente le SecurityContext et publie l'identité vérifiée en attribut
         // `_auth_identity`. Identifiants invalides ⇒ 401/403 fail-closed (rendus
         // par l'ErrorHandler) ; identifiants absents ⇒ requête anonyme (l'ABAC
-        // du composant security garde la décision d'accès). Ordre canonique :
-        // ErrorHandler → TrustedHost → AnonymousSession → Authentication →
-        // Routing → Csrf → Security → SecureHeaders → Dispatcher.
+        // du composant security garde la décision d'accès). Ordre canonique : voir 5a.
         $stack->add(middleware: new AuthenticationMiddleware($authBridge, $secureLogger));
 
         // 5a-ratelimit. Limitation de débit (NET-01) : après l'authentification, pour
