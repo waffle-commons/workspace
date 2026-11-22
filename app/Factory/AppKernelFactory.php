@@ -752,7 +752,8 @@ final class AppKernelFactory
             'directory' => $root . DIRECTORY_SEPARATOR . $directory,
             'dsn' => $config->getString('waffle.cache.redis_dsn'),
             'default_ttl' => $config->getInt('waffle.cache.default_ttl'),
-            'prefix' => $config->getString('waffle.cache.prefix'),
+            // Précédé de `waffle.redis.namespace` (vide en production, aléatoire en test).
+            'prefix' => RedisKeyNamespace::apply($config, $config->getString('waffle.cache.prefix') ?? 'waffle:cache:'),
         ];
 
         return new CacheFactory($tracker)->create($adapter, $options);

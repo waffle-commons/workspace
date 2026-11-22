@@ -98,6 +98,11 @@ waffle:
     services: 'app/Service'
     # Résolu sous la racine de l'application, comme controllers et services.
     event_listeners: 'app/EventListener'
+  # Espace de clés Redis : précède les préfixes du limiteur, des disjoncteurs et du
+  # cache. Vide en production ; le bootstrap des tests impose `waffle:test:<aléa>:`
+  # pour qu'un test n'écrive jamais sous les préfixes de l'application.
+  redis:
+    namespace: '%env(WAFFLE_REDIS_NAMESPACE)%'
   # Cache PSR-16 (RFC-013). Alimente le cache du Router et le futur store CSRF.
   cache:
     adapter: 'redis'                    # array | file | redis

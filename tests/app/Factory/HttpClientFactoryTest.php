@@ -24,15 +24,29 @@ use Waffle\Commons\HttpClient\Resilience\CircuitObservers;
 use Waffle\Commons\HttpClient\Resilience\RetryingClient;
 use Waffle\Commons\HttpClient\Security\SsrfGuard;
 use Workspace\Factory\HttpClientFactory;
+use Workspace\Factory\RedisKeyNamespace;
+use WorkspaceTests\Fixture\TestRedis;
 
 /**
  * La résilience sortante du workspace (NET-02/03) : politiques lues dans la
- * configuration, clients résilients dans le conteneur, disjoncteur sur le Redis
- * du workspace (service compose `waffle-redis`).
+ * configuration, clients résilients dans le conteneur, disjoncteur sur le Redis de
+ * REDIS_DSN (sinon du `.env`), sous un espace de clés de test neuf purgé après chaque
+ * test : jamais sous le préfixe `waffle:circuit:` de l'application.
  */
 final class HttpClientFactoryTest extends TestCase
 {
-    private const string REDIS = 'redis://waffle-redis:6379';
+    /** Un Redis où rien n'écoute : la seule construction des clients n'y écrit rien. */
+    private const string UNREACHABLE_REDIS = 'redis://127.0.0.1:1';
+
+    private ?string $namespace = null;
+
+    #[\Override]
+    protected function tearDown(): void
+    {
+        if ($this->namespace !== null) {
+            TestRedis::purge($this->namespace);
+        }
+    }
 
     public function testLesPolitiquesViennentDeLaConfiguration(): void
     {
@@ -74,7 +88,7 @@ final class HttpClientFactoryTest extends TestCase
             $container,
             self::config([
                 'waffle.http_client.breaker.enabled' => true,
-                'waffle.http_client.breaker.redis_dsn' => self::REDIS,
+                'waffle.http_client.breaker.redis_dsn' => self::UNREACHABLE_REDIS,
             ]),
             $transport,
             $transport,
@@ -88,7 +102,8 @@ final class HttpClientFactoryTest extends TestCase
     public function testUnDisjoncteurOuvertRepondSansAppelerLeTransport(): void
     {
         $config = self::config([
-            'waffle.http_client.breaker.redis_dsn' => self::REDIS,
+            'waffle.http_client.breaker.redis_dsn' => TestRedis::liveDsnOrSkip(),
+            RedisKeyNamespace::CONFIG_KEY => $this->namespace = TestRedis::freshNamespace(),
             'waffle.http_client.resilience.max_attempts' => 1,
             'waffle.http_client.breaker.minimum_calls' => 2,
         ]);
@@ -125,12 +140,14 @@ final class HttpClientFactoryTest extends TestCase
             static::assertSame(503, $ouvert->getCode());
             static::assertSame(2, $transport->calls);
         }
+        static::assertNotSame([], TestRedis::keys($this->namespace));
     }
 
     public function testUnePanneDnsDUnHotePublicOuvreSonCircuit(): void
     {
         $config = self::config([
-            'waffle.http_client.breaker.redis_dsn' => self::REDIS,
+            'waffle.http_client.breaker.redis_dsn' => TestRedis::liveDsnOrSkip(),
+            RedisKeyNamespace::CONFIG_KEY => $this->namespace = TestRedis::freshNamespace(),
             'waffle.http_client.resilience.max_attempts' => 1,
             'waffle.http_client.breaker.minimum_calls' => 2,
         ]);

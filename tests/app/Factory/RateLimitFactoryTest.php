@@ -16,20 +16,32 @@ use Waffle\Commons\Http\Factory\ServerRequestFactory;
 use Waffle\Commons\Security\Middleware\RateLimitMiddleware;
 use Waffle\Commons\Security\RateLimit\RateLimiter;
 use Workspace\Factory\RateLimitFactory;
+use Workspace\Factory\RedisKeyNamespace;
 use WorkspaceTests\Fixture\ArrayConfig;
+use WorkspaceTests\Fixture\TestRedis;
 
 /**
  * La limitation de débit du workspace (NET-01) : aucun middleware quand elle est
  * coupée ; construite, elle compte dans un seau partagé sur le Redis de sa propre clé
- * `redis_dsn` (service compose `waffle-redis`), et une panne de ce Redis est comptée
- * dans le registre de métriques.
+ * `redis_dsn` (REDIS_DSN, sinon le `.env`), et une panne de ce Redis est comptée dans
+ * le registre de métriques.
  *
- * Les seaux survivent à l'exécution (ils vivent dans Redis) : chaque test compte pour
- * une IP de documentation tirée au hasard, jamais deux fois la même.
+ * Les seaux vivent sous un espace de clés de test neuf (`waffle:test:<aléa>:`), purgé
+ * après chaque test : jamais sous le préfixe `waffle:ratelimit:` de l'application.
  */
 final class RateLimitFactoryTest extends TestCase
 {
     private const string KEY = 'waffle.security.rate_limit.';
+
+    private ?string $namespace = null;
+
+    #[\Override]
+    protected function tearDown(): void
+    {
+        if ($this->namespace !== null) {
+            TestRedis::purge($this->namespace);
+        }
+    }
 
     public function testRienNEstConstruitQuandLeLimiteurEstCoupe(): void
     {
@@ -45,10 +57,13 @@ final class RateLimitFactoryTest extends TestCase
     {
         // Sans sa clé `redis_dsn`, le limiteur viserait 127.0.0.1:6379, où rien
         // n'écoute dans le conteneur : il laisserait tout passer (mode open).
+        $dsn = TestRedis::liveDsnOrSkip();
+        $this->namespace = TestRedis::freshNamespace();
         $limiter = self::limiter(new ArrayConfig([
             self::KEY . 'enabled' => true,
-            self::KEY . 'redis_dsn' => 'redis://waffle-redis:6379',
+            self::KEY . 'redis_dsn' => $dsn,
             self::KEY . 'capacity' => 2,
+            RedisKeyNamespace::CONFIG_KEY => $this->namespace,
         ]));
         $client = self::documentationIp();
 
@@ -61,6 +76,11 @@ final class RateLimitFactoryTest extends TestCase
         static::assertSame('0', $second->getHeaderLine('RateLimit-Remaining'));
         static::assertSame(429, $refus->getStatusCode());
         static::assertGreaterThanOrEqual(1, (int) $refus->getHeaderLine('Retry-After'));
+        // Le seau est écrit sous l'espace de test, préfixe de l'application compris après lui.
+        foreach (TestRedis::keys($this->namespace) as $cle) {
+            static::assertStringStartsWith($this->namespace . 'waffle:ratelimit:', $cle);
+        }
+        static::assertNotSame([], TestRedis::keys($this->namespace));
     }
 
     public function testUnePanneDuStockageEstCompteeDansLeRegistreDeMetriques(): void

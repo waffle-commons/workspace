@@ -154,12 +154,12 @@ final class RateLimitFactory
         return new RateLimitMiddleware($limiter, self::clientIp($config), $securityContext, $responseFactory);
     }
 
-    /** Les seaux dans le Redis de `redis_dsn`, sous `$prefix`. */
+    /** Les seaux dans le Redis de `redis_dsn`, sous `$prefix` (précédé de `waffle.redis.namespace`). */
     private static function redis(ConfigInterface $config, string $prefix): RedisLimiterStateStorage
     {
         return new RedisLimiterStateStorage(
             RedisPoolFactory::create($config->getString(key: self::KEY . 'redis_dsn') ?? 'redis://127.0.0.1:6379'),
-            $prefix,
+            RedisKeyNamespace::apply($config, $prefix),
         );
     }
 
