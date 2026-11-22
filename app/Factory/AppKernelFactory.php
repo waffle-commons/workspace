@@ -126,6 +126,18 @@ use Workspace\WebAuthn\InMemoryCredentialRepository;
 final class AppKernelFactory
 {
     /**
+     * Cibles auxquelles le pont d'authentification attache l'assertion signée
+     * (RFC-021 §4.7) : le monolithe hérité que relaie le ProxyService.
+     *
+     * Le pont lit un hôte nu comme https sur 443 : le ProxyService appelant
+     * `http://legacy-backend:80` (service interne du docker-compose, sans TLS),
+     * l'entrée porte l'opt-in explicite au HTTP clair, schéma et port compris.
+     *
+     * @var list<string>
+     */
+    public const array LEGACY_BACKEND_CREDENTIAL_HOSTS = ['http://legacy-backend:80'];
+
+    /**
      * Construit le Kernel entièrement assemblé.
      */
     public static function create(string $env = Constant::ENV_PROD, bool $debug = false): KernelInterface
@@ -355,7 +367,7 @@ final class AppKernelFactory
             new AssertionCredentialsProvider(
                 signer: $assertionSigner,
                 context: $securityContext,
-                allowedHosts: ['legacy-backend'],
+                allowedHosts: self::LEGACY_BACKEND_CREDENTIAL_HOSTS,
                 tenant: $config->getString('waffle.auth.tenant'),
             ),
         ]);
