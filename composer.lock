@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "5184daf3590e13ecbec2bbb6a83094ea",
+    "content-hash": "ecd3693e9e9cda88403aedbd16d8a6d9",
     "packages": [
         {
             "name": "brick/math",
@@ -3536,10 +3536,10 @@
             "dist": {
                 "type": "path",
                 "url": "../async",
-                "reference": "cc46687b084ff59be595b86511a12d7c38a73ab4"
+                "reference": "5fed4d4dd974a1350a518d496f120b33c2587983"
             },
             "require": {
-                "php": "^8.5.12",
+                "php": "^8.5.13",
                 "psr/log": "^3.0",
                 "waffle-commons/contracts": "self.version"
             },
@@ -3622,11 +3622,11 @@
             "dist": {
                 "type": "path",
                 "url": "../auth",
-                "reference": "0990c345ce2f2efeeae196421defe865e98e8253"
+                "reference": "fdb4c8e08de60a9e8c269bfd4620f5b03a0c30b0"
             },
             "require": {
                 "ext-openssl": "*",
-                "php": "^8.5.12",
+                "php": "^8.5.13",
                 "psr/http-client": "^1.0",
                 "psr/http-factory": "^1.0",
                 "psr/http-message": "^1.1 || ^2.0",
@@ -3637,6 +3637,7 @@
                 "symfony/serializer": "^8.1",
                 "symfony/uid": "^8.1",
                 "waffle-commons/contracts": "self.version",
+                "waffle-commons/utils": "self.version",
                 "web-auth/webauthn-lib": "^5.3"
             },
             "require-dev": {
@@ -3724,12 +3725,13 @@
             "dist": {
                 "type": "path",
                 "url": "../cache",
-                "reference": "d51b670ab352740306e3c950613e2ad3c65131df"
+                "reference": "6c113e2fba75a47429ba50e885ff1fc730e59038"
             },
             "require": {
-                "php": "^8.5.12",
+                "php": "^8.5.13",
                 "predis/predis": "^3.7.1",
-                "waffle-commons/contracts": "self.version"
+                "waffle-commons/contracts": "self.version",
+                "waffle-commons/utils": "self.version"
             },
             "require-dev": {
                 "carthage-software/mago": "^1.59",
@@ -3814,11 +3816,11 @@
             "dist": {
                 "type": "path",
                 "url": "../config",
-                "reference": "c48fde860cf67adfd6d761e490ce00a2f455c9e3"
+                "reference": "ef372ecf405a0566523274e0e74466f37ec72f84"
             },
             "require": {
                 "ext-yaml": "*",
-                "php": "^8.5.12",
+                "php": "^8.5.13",
                 "waffle-commons/contracts": "self.version"
             },
             "require-dev": {
@@ -3904,10 +3906,10 @@
             "dist": {
                 "type": "path",
                 "url": "../console",
-                "reference": "4f9c0c575b92d8b47c006faef814e32d4a5a65d7"
+                "reference": "0ef94327bfe28507edb3388fa7f076778f368284"
             },
             "require": {
-                "php": "^8.5.12",
+                "php": "^8.5.13",
                 "psr/clock": "^1.0",
                 "psr/log": "^3.0",
                 "waffle-commons/contracts": "self.version",
@@ -3999,10 +4001,10 @@
             "dist": {
                 "type": "path",
                 "url": "../container",
-                "reference": "ada5f960566ed7fb2a2a78fa4cf1655643c4aac6"
+                "reference": "68e1f1d8e76ad3f61157dec5c999d5c153fb273c"
             },
             "require": {
-                "php": "^8.5.12",
+                "php": "^8.5.13",
                 "psr/container": "^2.0",
                 "waffle-commons/contracts": "self.version"
             },
@@ -4089,10 +4091,10 @@
             "dist": {
                 "type": "path",
                 "url": "../contracts",
-                "reference": "338836fb7a8d532c8ae75b974453802bbcc1939f"
+                "reference": "04139b88eddf278fafeeb8e726ca1b5d3af00dd2"
             },
             "require": {
-                "php": "^8.5.12",
+                "php": "^8.5.13",
                 "psr/cache": "^3.0",
                 "psr/clock": "^1.0",
                 "psr/container": "^2.0",
@@ -4188,17 +4190,18 @@
             "dist": {
                 "type": "path",
                 "url": "../data",
-                "reference": "33d26159376c037e0982fffc955b2825a18c0ad5"
+                "reference": "985d2c5faf5b52e292758cb05be9e0188b4fbde9"
             },
             "require": {
                 "ext-pdo": "*",
-                "php": "^8.5.12",
+                "php": "^8.5.13",
                 "psr/http-client": "^1.0",
                 "psr/http-factory": "^1.0",
                 "psr/http-message": "^1.1 || ^2.0",
                 "psr/http-server-handler": "^1.0",
                 "psr/http-server-middleware": "^1.0",
-                "waffle-commons/contracts": "self.version"
+                "waffle-commons/contracts": "self.version",
+                "waffle-commons/utils": "self.version"
             },
             "require-dev": {
                 "carthage-software/mago": "^1.59",
@@ -4287,14 +4290,15 @@
             "dist": {
                 "type": "path",
                 "url": "../error-handler",
-                "reference": "ba6f5e81380f4313432b74ab4fc9f2efac580bd8"
+                "reference": "e5cbf5ce3683dde417bb01fce87bb8c1f32fbda3"
             },
             "require": {
-                "php": "^8.5.12",
+                "php": "^8.5.13",
                 "psr/http-factory": "^1.1",
                 "psr/http-message": "^2.0",
                 "psr/log": "^3.0",
-                "waffle-commons/contracts": "self.version"
+                "waffle-commons/contracts": "self.version",
+                "waffle-commons/utils": "self.version"
             },
             "require-dev": {
                 "carthage-software/mago": "^1.59",
@@ -4379,10 +4383,10 @@
             "dist": {
                 "type": "path",
                 "url": "../event-dispatcher",
-                "reference": "4a103a03574e9102804aad7338b7548609b9164d"
+                "reference": "c1b3f22a58adc00ea814853fa2b469cd5eb22109"
             },
             "require": {
-                "php": "^8.5.12",
+                "php": "^8.5.13",
                 "psr/event-dispatcher": "^1.0",
                 "waffle-commons/contracts": "self.version"
             },
@@ -4469,10 +4473,10 @@
             "dist": {
                 "type": "path",
                 "url": "../http",
-                "reference": "7084994c52662d290e1ef881450faa0e0b40162e"
+                "reference": "34aa67ac6b5b5c0f96e660a4b3cdfafad1a8b339"
             },
             "require": {
-                "php": "^8.5.12",
+                "php": "^8.5.13",
                 "psr/http-factory": "^1.1",
                 "psr/http-message": "^2.0",
                 "waffle-commons/contracts": "self.version",
@@ -4561,11 +4565,11 @@
             "dist": {
                 "type": "path",
                 "url": "../http-client",
-                "reference": "1cf4f4039d908fac47602eeb77c2fe1a4b169f7c"
+                "reference": "cc897be6c40db17748cd8aa1cdcf41af3c4c5220"
             },
             "require": {
                 "ext-curl": "*",
-                "php": "^8.5.12",
+                "php": "^8.5.13",
                 "psr/http-client": "^1.0",
                 "psr/http-factory": "^1.0",
                 "psr/http-message": "^1.1 || ^2.0",
@@ -4581,6 +4585,9 @@
                 "php-mock/php-mock-phpunit": "^2.16",
                 "phpunit/phpunit": "^12.5",
                 "vimeo/psalm": "^6.20"
+            },
+            "suggest": {
+                "ext-intl": "Converts non-ASCII host names to ASCII (UTS #46); without it, a non-ASCII host is refused."
             },
             "type": "library",
             "autoload": {
@@ -4657,10 +4664,10 @@
             "dist": {
                 "type": "path",
                 "url": "../log",
-                "reference": "129af5e4a1b533b0935daed0bf212956dc9f51fc"
+                "reference": "51b45965d19520e167b31a3881f843f86dce8060"
             },
             "require": {
-                "php": "^8.5.12",
+                "php": "^8.5.13",
                 "psr/log": "^3.0",
                 "waffle-commons/contracts": "self.version"
             },
@@ -4747,10 +4754,10 @@
             "dist": {
                 "type": "path",
                 "url": "../openapi",
-                "reference": "aff0636e9761b8275b03f90bc22d533c3fbcca3e"
+                "reference": "65cfd9072e2504aa448dde92226b26fdddd30e07"
             },
             "require": {
-                "php": "^8.5.12",
+                "php": "^8.5.13",
                 "waffle-commons/contracts": "self.version",
                 "waffle-commons/utils": "self.version"
             },
@@ -4835,10 +4842,10 @@
             "dist": {
                 "type": "path",
                 "url": "../pipeline",
-                "reference": "c76d0e4f40ccc5b43b786d9ac8b02281b4682931"
+                "reference": "ac99d2ae0d0acc509eafbc3a197972c547c8077f"
             },
             "require": {
-                "php": "^8.5.12",
+                "php": "^8.5.13",
                 "psr/http-factory": "^1.1",
                 "psr/http-message": "^2.0",
                 "psr/http-server-handler": "^1.0",
@@ -4929,12 +4936,13 @@
             "dist": {
                 "type": "path",
                 "url": "../queue",
-                "reference": "efe01513753621f009e3a439f41a006cebb944bd"
+                "reference": "4f353319c822c80e4a31ade4c5d4fb47206819f1"
             },
             "require": {
                 "ext-redis": "*",
-                "php": "^8.5.12",
+                "php": "^8.5.13",
                 "psr/clock": "^1.0",
+                "psr/log": "^3.0",
                 "waffle-commons/contracts": "self.version"
             },
             "require-dev": {
@@ -5016,10 +5024,10 @@
             "dist": {
                 "type": "path",
                 "url": "../routing",
-                "reference": "e5093d87affc4849e7c5b515800f7acbf91bf013"
+                "reference": "f4807e90cdda2165508e82bf833290a60f79361f"
             },
             "require": {
-                "php": "^8.5.12",
+                "php": "^8.5.13",
                 "psr/http-message": "^2.0",
                 "waffle-commons/contracts": "self.version",
                 "waffle-commons/utils": "self.version"
@@ -5107,10 +5115,10 @@
             "dist": {
                 "type": "path",
                 "url": "../runtime",
-                "reference": "58da466359eea98a429fbfa4cb40c2038e8a0a53"
+                "reference": "4b83bbb465979e5817adffb74f37eccac2da7e9c"
             },
             "require": {
-                "php": "^8.5.12",
+                "php": "^8.5.13",
                 "psr/container": "^2.0",
                 "psr/http-message": "^1.1 || ^2.0",
                 "waffle-commons/contracts": "self.version"
@@ -5198,10 +5206,10 @@
             "dist": {
                 "type": "path",
                 "url": "../security",
-                "reference": "16b280b1d51ce659ab468f585f5c0f46bef404f4"
+                "reference": "508867209e865cbc2a37c895f6567f37c7bb5a4c"
             },
             "require": {
-                "php": "^8.5.12",
+                "php": "^8.5.13",
                 "psr/container": "^2.0",
                 "psr/http-factory": "^1.0",
                 "psr/http-server-middleware": "^1.0",
@@ -5293,10 +5301,10 @@
             "dist": {
                 "type": "path",
                 "url": "../serializer",
-                "reference": "55f8f6aa3eeabfe74258c6212cbce764fe926a91"
+                "reference": "62e61a258a95a285701a8b89f13c02ab4681fab7"
             },
             "require": {
-                "php": "^8.5.12",
+                "php": "^8.5.13",
                 "psr/http-message": "^2.0",
                 "psr/http-server-handler": "^1.0",
                 "psr/http-server-middleware": "^1.0",
@@ -5385,10 +5393,10 @@
             "dist": {
                 "type": "path",
                 "url": "../telemetry",
-                "reference": "ad699e1767ee0d7c4d95e99c3676e5eafaf7b43a"
+                "reference": "1638d3184249e0d51e22ff84c292726e70abf717"
             },
             "require": {
-                "php": "^8.5.12",
+                "php": "^8.5.13",
                 "waffle-commons/contracts": "self.version"
             },
             "require-dev": {
@@ -5478,13 +5486,13 @@
             "dist": {
                 "type": "path",
                 "url": "../telemetry-otel",
-                "reference": "9bcee5f0df40c0941ccb00bc5ce476c666dc56c0"
+                "reference": "ae44526a9b4449827430e7446ace8860b6f72fc7"
             },
             "require": {
                 "nyholm/psr7": "^1.8",
                 "open-telemetry/api": "^1.0",
                 "open-telemetry/sdk": "^1.0",
-                "php": "^8.5.12",
+                "php": "^8.5.13",
                 "symfony/http-client": "^8.1",
                 "waffle-commons/contracts": "self.version"
             },
@@ -5571,10 +5579,10 @@
             "dist": {
                 "type": "path",
                 "url": "../utils",
-                "reference": "c528086b2b76f43325e62535d696fd5fc58e2e50"
+                "reference": "075e138d46ab36c8724621db7bc386d3495f93ca"
             },
             "require": {
-                "php": "^8.5.12",
+                "php": "^8.5.13",
                 "psr/clock": "^1.0",
                 "waffle-commons/contracts": "self.version"
             },
@@ -5661,10 +5669,10 @@
             "dist": {
                 "type": "path",
                 "url": "../waffle",
-                "reference": "edfe12fcf6ad88c0baba800b91ad04301960c87d"
+                "reference": "a88a3176bda9c2a67fa59a300721ff67a8937488"
             },
             "require": {
-                "php": "^8.5.12",
+                "php": "^8.5.13",
                 "psr/cache": "^3.0",
                 "psr/container": "^2.0",
                 "psr/event-dispatcher": "^1.0",
@@ -10632,10 +10640,10 @@
             "dist": {
                 "type": "path",
                 "url": "../testing",
-                "reference": "fcd43d86112beb1e980c275a9048951e15e3f82d"
+                "reference": "50b1bf1b71a46909dcb379599f12c4463d6ea398"
             },
             "require": {
-                "php": "^8.5.12",
+                "php": "^8.5.13",
                 "phpunit/phpunit": "^12.5",
                 "psr/clock": "^1.0",
                 "psr/http-client": "^1.0",
@@ -10749,10 +10757,10 @@
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
-        "php": "^8.5.12",
+        "php": "^8.5.13",
         "ext-redis": "*",
         "ext-yaml": "*"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.9.0"
+    "plugin-api-version": "2.11.0"
 }
