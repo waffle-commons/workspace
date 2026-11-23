@@ -173,8 +173,9 @@ final class SecretFactory
      *
      * Un secret explicite suit la règle du secret du pont : en production, refusé, il
      * arrête le démarrage ; hors production, il cède la place à la dérivation, et
-     * `$logger` le signale. Deux usages qui reçoivent la même clé, ou un usage dont la
-     * clé est la racine, refusent le démarrage en production ; hors production, le
+     * `$logger` le signale. Deux usages qui reçoivent la même clé, un usage dont la
+     * clé est la racine, ou une clé du pont (la racine comprise) égale à APP_SECRET ou au
+     * secret CSRF explicite, refusent le démarrage en production ; hors production, le
      * journal l'annonce et les clés sont gardées.
      *
      * @param LoggerInterface|null $logger Reçoit les avertissements hors production
@@ -200,7 +201,7 @@ final class SecretFactory
             jwt: $key(self::AUTH_JWT_KEY_INFO),
             oauthTransaction: $key(self::AUTH_OAUTH_TRANSACTION_KEY_INFO),
         );
-        self::refuseCollapsedKeys($root, $keys, $isProd, $logger);
+        self::refuseCollapsedKeys($config, $root, $keys, $isProd, $logger);
 
         return $keys;
     }
@@ -226,12 +227,17 @@ final class SecretFactory
 
     /**
      * Chaque usage veut sa propre clé : deux clés égales, ou une clé égale à la racine,
-     * annulent la séparation (S-A04-03). La comparaison est à temps constant ; le
-     * message nomme les variables, jamais les valeurs.
+     * annulent la séparation (S-A04-03). Aucune clé du pont, la racine comprise, ne vaut
+     * non plus un secret propre à l'application, APP_SECRET (dont la clé CSRF dérive) ou
+     * le secret CSRF explicite : la racine est partagée avec d'autres services, qui
+     * pourraient alors signer les jetons CSRF de l'application. APP_SECRET et le secret
+     * CSRF ne sont pas comparés entre eux : cette paire ne relève pas du pont. La
+     * comparaison est à temps constant ; le message nomme les variables, jamais les valeurs.
      *
      * @throws RuntimeException En production, des clés confondues.
      */
     private static function refuseCollapsedKeys(
+        ConfigInterface $config,
         #[\SensitiveParameter]
         string $root,
         AuthKeys $keys,
@@ -244,11 +250,29 @@ final class SecretFactory
             self::AUTH_JWT_SECRET_ENV_KEY => $keys->jwt,
             self::AUTH_OAUTH_SECRET_ENV_KEY => $keys->oauthTransaction,
         ];
+        $bridgeNames = array_keys($named);
+        // Les secrets de l'application, quand ils sont renseignés (valeur brute, telle que lue).
+        foreach ([
+            self::APP_SECRET_ENV_KEY => self::read($config, self::APP_SECRET_CONFIG_KEY, self::APP_SECRET_ENV_KEY),
+            CsrfConstant::SECRET_ENV_KEY => self::read(
+                $config,
+                self::CSRF_SECRET_CONFIG_KEY,
+                CsrfConstant::SECRET_ENV_KEY,
+            ),
+        ] as $envKey => $value) {
+            if ($value === null) {
+                continue;
+            }
+
+            $named[$envKey] = $value;
+        }
+
         $names = array_keys($named);
         $pairs = [];
         foreach ($names as $index => $left) {
             foreach (array_slice($names, $index + 1) as $right) {
-                if (!hash_equals($named[$left], $named[$right])) {
+                $concernsTheBridge = in_array($left, $bridgeNames, true) || in_array($right, $bridgeNames, true);
+                if (!$concernsTheBridge || !hash_equals($named[$left], $named[$right])) {
                     continue;
                 }
 
@@ -261,10 +285,12 @@ final class SecretFactory
         }
 
         $message = sprintf(
-            '%s donnent la même clé : clés du pont confondues (S-A04-03), chaque usage veut la sienne. '
-            . 'Videz le secret propre à l\'usage pour que sa clé dérive de %s, ou générez-en un autre : '
-            . 'openssl rand -hex 32.',
+            '%s donnent la même clé : clés du pont confondues (S-A04-03), chaque usage veut la sienne, '
+            . 'et aucune ne vaut %s ni %s. Videz le secret propre à l\'usage pour que sa clé dérive de %s, '
+            . 'ou générez-en un autre : openssl rand -hex 32.',
             implode(' ; ', $pairs),
+            self::APP_SECRET_ENV_KEY,
+            CsrfConstant::SECRET_ENV_KEY,
             AuthConstant::SECRET_ENV_KEY,
         );
         if ($isProd) {

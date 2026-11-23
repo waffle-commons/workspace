@@ -103,7 +103,7 @@ final class PerPurposeKeysTest extends TestCase
     public function every_purpose_gets_its_own_key(): void
     {
         $root = self::strong('racine');
-        $config = new ArrayConfig(['waffle.secret' => $root, 'waffle.auth.secret' => $root]);
+        $config = new ArrayConfig(['waffle.secret' => self::strong('application'), 'waffle.auth.secret' => $root]);
 
         $keys = SecretFactory::authKeys($config, Constant::ENV_PROD);
         $all = [...self::keysOf($keys), 'csrf' => SecretFactory::csrf($config, Constant::ENV_PROD)];
@@ -238,6 +238,87 @@ final class PerPurposeKeysTest extends TestCase
             ],
             'WAFFLE_AUTH_OAUTH_SECRET',
         ];
+        // Une clé du pont ne vaut jamais un secret propre à l'application : APP_SECRET
+        // (dont la clé CSRF dérive) ni le secret CSRF explicite.
+        yield 'JWT égal à APP_SECRET' => [
+            ['waffle.auth.secret' => $root, 'waffle.secret' => $shared, 'waffle.auth.jwt.secret' => $shared],
+            'APP_SECRET',
+        ];
+        yield 'assertion égale au secret CSRF' => [
+            [
+                'waffle.auth.secret' => $root,
+                'waffle.security.csrf.secret' => $shared,
+                'waffle.auth.assertion_secret' => $shared,
+            ],
+            'WAFFLE_CSRF_SECRET',
+        ];
+        yield 'OAuth égal au secret CSRF' => [
+            [
+                'waffle.auth.secret' => $root,
+                'waffle.security.csrf.secret' => $shared,
+                'waffle.auth.oauth.transaction_secret' => $shared,
+            ],
+            'WAFFLE_CSRF_SECRET',
+        ];
+    }
+
+    /**
+     * @return iterable<string, array{array<string, string>, string}>
+     */
+    public static function rootSharedWithTheApplication(): iterable
+    {
+        $root = self::strong('racine');
+
+        yield 'racine égale à APP_SECRET' => [
+            ['waffle.auth.secret' => $root, 'waffle.secret' => $root],
+            'APP_SECRET',
+        ];
+        yield 'racine égale au secret CSRF' => [
+            ['waffle.auth.secret' => $root, 'waffle.security.csrf.secret' => $root],
+            'WAFFLE_CSRF_SECRET',
+        ];
+    }
+
+    /**
+     * La racine du pont est partagée avec d'autres services : égale à un secret de
+     * l'application, elle leur donnerait de quoi signer ses jetons CSRF. En production,
+     * le démarrage est refusé ; hors production, le journal l'annonce, sans la valeur.
+     *
+     * @param array<string, string> $values
+     */
+    #[Test]
+    #[DataProvider('rootSharedWithTheApplication')]
+    public function the_root_never_equals_an_application_secret(array $values, string $variable): void
+    {
+        $journal = new JournalEspion();
+        SecretFactory::authKeys(new ArrayConfig($values), Constant::ENV_DEV, $journal);
+        [$level, $message] = self::onlyEntry($journal);
+        self::assertSame('warning', $level);
+        self::assertStringContainsString('WAFFLE_AUTH_SECRET et ' . $variable, $message);
+        foreach ($values as $value) {
+            self::assertStringNotContainsString($value, $message);
+        }
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageMatches('/clés du pont confondues/');
+
+        SecretFactory::authKeys(new ArrayConfig($values), Constant::ENV_PROD);
+    }
+
+    /** APP_SECRET et le secret CSRF comptent aussi quand ils viennent de l'environnement. */
+    #[Test]
+    public function an_application_secret_from_the_environment_is_compared_too(): void
+    {
+        $shared = bin2hex(random_bytes(32));
+        putenv('APP_SECRET=' . $shared);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageMatches('/WAFFLE_AUTH_JWT_SECRET et APP_SECRET/');
+
+        SecretFactory::authKeys(new ArrayConfig([
+            'waffle.auth.secret' => self::strong('racine'),
+            'waffle.auth.jwt.secret' => $shared,
+        ]), Constant::ENV_PROD);
     }
 
     /**

@@ -106,8 +106,8 @@ waffle:
     # un usage l'emporte sur sa dérivation : WAFFLE_AUTH_ASSERTION_SECRET (ou la clé
     # `assertion_secret`), WAFFLE_AUTH_JWT_SECRET (`jwt.secret`),
     # WAFFLE_AUTH_OAUTH_SECRET (`oauth.transaction_secret`), facultatifs, même règle.
-    # En production, deux usages de même clé, ou une clé égale à la racine, refusent
-    # le démarrage. Absent ou refusé par la règle des clés ⇒ avortement du boot
+    # En production, deux usages de même clé, une clé égale à la racine, ou une clé
+    # (la racine comprise) égale à APP_SECRET ou au secret CSRF, refusent le démarrage. Absent ou refusé par la règle des clés ⇒ avortement du boot
     # (principe fail-closed, RFC-021 §4.2). Le monolithe hérité reçoit la MÊME
     # valeur via docker-compose et en dérive la clé d'assertion de son côté.
     secret: '%env(WAFFLE_AUTH_SECRET)%'
