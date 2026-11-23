@@ -208,7 +208,12 @@ $messageHandlers = [new EmailHandler(new LogMailer($workerLogger))];
 $queueSigningKey = $config->getString(key: 'waffle.queue.signing_key');
 try {
     $codec = new EnvelopeCodec(
-        serializer: AppKernelFactory::buildSerializer($root, $workerLogger),
+        // Hors dev et test, un build de normaliseurs que le worker peut écrire est refusé.
+        serializer: AppKernelFactory::buildSerializer(
+            $root,
+            $workerLogger,
+            $envRegistry[Constant::APP_ENV] ?? Constant::ENV_PROD,
+        ),
         messages: array_map(static fn(MessageHandlerInterface $handler): string => $handler->handles(), $messageHandlers),
         signingKey: $queueSigningKey === null || $queueSigningKey === '' ? null : $queueSigningKey,
     );

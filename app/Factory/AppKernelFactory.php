@@ -615,7 +615,7 @@ final class AppKernelFactory
         // Closure avec lui-même en argument, cf. container/src/Container.php).
         // Le dispatcher d'événements est capturé dans la closure pour rester
         // injecté sans dépendre d'un slot supplémentaire dans le conteneur.
-        self::registerTerminalHandlers($container, $eventDispatcher, $root, $kernelLogger);
+        self::registerTerminalHandlers($container, $eventDispatcher, $root, $kernelLogger, $env);
 
         // 8. Instanciation et démarrage du Router.
         $controllersPath = $config->getString(key: 'waffle.paths.controllers');
@@ -695,13 +695,14 @@ final class AppKernelFactory
         EventDispatcher $eventDispatcher,
         string $root,
         LoggerInterface $logger,
+        string $env,
     ): void {
         $container->set(ReflectionServiceInterface::class, new ReflectionService());
         // Sérialiseur des DTO (API-02) : il hydrate les paramètres #[Dto] (PUT et PATCH
         // compris) et écrit en JSON les DTO renvoyés par les contrôleurs. Avec
         // WAFFLE_AOT=1, il sert les normaliseurs compilés par
         // `bin/waffle serializer:compile --source=app` ; sinon il lit les DTO par réflexion.
-        $serializer = self::buildSerializer($root, $logger);
+        $serializer = self::buildSerializer($root, $logger, $env);
         $container->set(DtoSerializerInterface::class, $serializer);
         // Validateur injectable et mockable (DX-05) : enveloppe la façade statique Assert.
         $container->set(ValidatorInterface::class, new AssertValidator());
@@ -783,13 +784,30 @@ final class AppKernelFactory
      * `bin/waffle serializer:compile --source=app` avec WAFFLE_AOT=1, la lecture des
      * DTO par réflexion sinon. Le kernel HTTP et le worker de la file le partagent.
      */
-    public static function buildSerializer(string $root, LoggerInterface $logger): Serializer
-    {
-        return new Serializer(
-            new CompiledNormalizerLoader(
-                directory: $root . '/' . CompiledNormalizerLoader::DEFAULT_DIRECTORY,
-                logger: $logger,
-            )->load(),
+    public static function buildSerializer(
+        string $root,
+        LoggerInterface $logger,
+        string $env = Constant::ENV_PROD,
+    ): Serializer {
+        return new Serializer(self::serializerLoader($root, $logger, $env)->load());
+    }
+
+    /**
+     * Le chargeur des normaliseurs compilés. Hors dev et test, un build que le worker
+     * peut écrire (ou partagé en écriture) est refusé et la lecture par réflexion sert
+     * à sa place : une écriture de fichier dans le worker ne devient jamais une
+     * exécution de code au boot suivant. Compilez alors le build à la construction de
+     * l'image, dans un dossier que le worker ne peut pas écrire.
+     */
+    public static function serializerLoader(
+        string $root,
+        LoggerInterface $logger,
+        string $env,
+    ): CompiledNormalizerLoader {
+        return new CompiledNormalizerLoader(
+            directory: $root . '/' . CompiledNormalizerLoader::DEFAULT_DIRECTORY,
+            logger: $logger,
+            requireWriteProtected: SecretFactory::isProduction($env),
         );
     }
 
