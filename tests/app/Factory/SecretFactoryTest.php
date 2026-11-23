@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace WorkspaceTests\Factory;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -18,8 +19,10 @@ use Workspace\Factory\SecretFactory;
  * d'authentification reste explicite. La production refuse de démarrer sans
  * secret valable.
  *
- * Les secrets sont fabriqués (str_repeat) plutôt qu'écrits en clair : un littéral
- * de secret est refusé par le linter, y compris dans les tests.
+ * Les secrets sont fabriqués (str_repeat, hash) plutôt qu'écrits en clair : un
+ * littéral de secret est refusé par le linter, y compris dans les tests. En
+ * production, un secret doit avoir la forme d'un secret tiré au hasard (S-A04-07,
+ * {@see SecretFactory::isStrong()}) : les tests de production en fabriquent un fort.
  */
 final class SecretFactoryTest extends TestCase
 {
@@ -82,7 +85,9 @@ final class SecretFactoryTest extends TestCase
 
         // Vecteur figé : changer l'algorithme, la longueur ou le contexte invaliderait
         // tous les jetons en circulation, et doit donc être une décision explicite.
-        self::assertSame(self::CSRF_KEY_OF_64_K, bin2hex(SecretFactory::csrf($config, Constant::ENV_PROD)));
+        // 64 × « k » est trop faible pour la production : le vecteur est lu hors
+        // production, où la dérivation est la même.
+        self::assertSame(self::CSRF_KEY_OF_64_K, bin2hex(SecretFactory::csrf($config, Constant::ENV_DEV)));
     }
 
     #[Test]
@@ -90,7 +95,7 @@ final class SecretFactoryTest extends TestCase
     {
         // Chaque appel tient lieu d'un worker qui démarre : la clé ne doit plus être
         // tirée au hasard, en développement comme en production.
-        $config = $this->config(['waffle.secret' => str_repeat('r', 40)]);
+        $config = $this->config(['waffle.secret' => self::strong('r')]);
 
         self::assertSame(
             SecretFactory::csrf($config, Constant::ENV_DEV),
@@ -129,7 +134,7 @@ final class SecretFactoryTest extends TestCase
     public function the_csrf_key_is_never_app_secret_itself(): void
     {
         // Une « dérivation » par troncature recopierait 32 octets du secret racine.
-        $root = str_repeat('r', 32) . str_repeat('s', 32);
+        $root = self::strong('r') . self::strong('s');
         $key = SecretFactory::csrf($this->config(['waffle.secret' => $root]), Constant::ENV_PROD);
 
         self::assertSame(32, strlen($key));
@@ -139,9 +144,9 @@ final class SecretFactoryTest extends TestCase
     #[Test]
     public function an_explicit_csrf_secret_wins_over_app_secret(): void
     {
-        $explicit = str_repeat('c', 32);
+        $explicit = self::strong('c');
         $config = $this->config([
-            'waffle.secret' => str_repeat('r', 32),
+            'waffle.secret' => self::strong('r'),
             'waffle.security.csrf.secret' => $explicit,
         ]);
 
@@ -154,9 +159,9 @@ final class SecretFactoryTest extends TestCase
         $config = $this->config(['waffle.secret' => '', 'waffle.security.csrf.secret' => '']);
 
         putenv('APP_SECRET=' . str_repeat('k', 64));
-        self::assertSame(self::CSRF_KEY_OF_64_K, bin2hex(SecretFactory::csrf($config, Constant::ENV_PROD)));
+        self::assertSame(self::CSRF_KEY_OF_64_K, bin2hex(SecretFactory::csrf($config, Constant::ENV_DEV)));
 
-        $explicit = str_repeat('e', 32);
+        $explicit = self::strong('e');
         putenv('WAFFLE_CSRF_SECRET=' . $explicit);
         self::assertSame($explicit, SecretFactory::csrf($config, Constant::ENV_PROD));
     }
@@ -165,12 +170,12 @@ final class SecretFactoryTest extends TestCase
     public function production_refuses_a_short_explicit_csrf_secret_even_with_app_secret(): void
     {
         $config = $this->config([
-            'waffle.secret' => str_repeat('r', 32),
+            'waffle.secret' => self::strong('r'),
             'waffle.security.csrf.secret' => str_repeat('c', 20),
         ]);
 
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageMatches('/Secret CSRF plus court que 32 octets/');
+        $this->expectExceptionMessageMatches('/WAFFLE_CSRF_SECRET est trop faible pour la production/');
 
         SecretFactory::csrf($config, Constant::ENV_PROD);
     }
@@ -196,7 +201,7 @@ final class SecretFactoryTest extends TestCase
         $config = $this->config(['waffle.secret' => str_repeat('r', 31)]);
 
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageMatches('/Secret CSRF manquant en production : renseignez APP_SECRET/');
+        $this->expectExceptionMessageMatches('/APP_SECRET est trop faible pour la production/');
 
         SecretFactory::csrf($config, Constant::ENV_PROD);
     }
@@ -222,12 +227,12 @@ final class SecretFactoryTest extends TestCase
     #[Test]
     public function the_auth_secret_comes_from_its_config_key_then_the_environment(): void
     {
-        $fromConfig = str_repeat('a', 32);
+        $fromConfig = self::strong('a');
         self::assertSame($fromConfig, SecretFactory::auth($this->config([
             'waffle.auth.secret' => $fromConfig,
         ]), Constant::ENV_PROD));
 
-        $fromEnv = str_repeat('b', 32);
+        $fromEnv = self::strong('b');
         putenv('WAFFLE_AUTH_SECRET=' . $fromEnv);
         self::assertSame($fromEnv, SecretFactory::auth($this->config([
             'waffle.auth.secret' => '',
@@ -272,5 +277,111 @@ final class SecretFactoryTest extends TestCase
         $this->expectException(RuntimeException::class);
 
         SecretFactory::auth($this->config([]), 'staging');
+    }
+
+    /**
+     * S-A04-07 : en production, un secret doit avoir la forme d'un secret tiré au
+     * hasard, pas seulement 32 caractères. Les valeurs refusées sont fabriquées.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function weakSecrets(): iterable
+    {
+        yield '32 fois le même caractère' => [str_repeat('a', 32)];
+        yield '64 fois le même caractère' => [str_repeat('a', 64)];
+        yield 'ChangeMe répété' => [str_repeat('ChangeMeInProduction', 2)];
+        yield 'ChangeMe répété, séparé' => ['ChangeMeInProduction-ChangeMeInProduction'];
+        yield 'le marqueur de .env.example' => ['ChangeMeInProduction'];
+        yield '128 bits en hexadécimal' => [bin2hex(random_bytes(16))];
+        yield 'base64 de 24 octets' => [base64_encode(random_bytes(24))];
+        yield 'motif répété' => [str_repeat(substr(hash('sha256', 'motif'), 0, 16), 4)];
+        yield 'peu de caractères distincts' => [strtr(bin2hex(random_bytes(32)), 'abcdef89', '01234567')];
+    }
+
+    #[Test]
+    #[DataProvider('weakSecrets')]
+    public function production_refuses_a_weak_auth_secret(string $weak): void
+    {
+        self::assertFalse(SecretFactory::isStrong($weak));
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageMatches('/WAFFLE_AUTH_SECRET est trop faible pour la production/');
+
+        SecretFactory::auth($this->config(['waffle.auth.secret' => $weak]), Constant::ENV_PROD);
+    }
+
+    #[Test]
+    #[DataProvider('weakSecrets')]
+    public function production_refuses_a_weak_csrf_or_app_secret(string $weak): void
+    {
+        try {
+            SecretFactory::csrf($this->config(['waffle.secret' => $weak]), Constant::ENV_PROD);
+            self::fail('APP_SECRET faible accepté.');
+        } catch (RuntimeException $e) {
+            self::assertStringContainsString('APP_SECRET est trop faible pour la production', $e->getMessage());
+        }
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageMatches('/WAFFLE_CSRF_SECRET est trop faible pour la production/');
+
+        SecretFactory::csrf($this->config([
+            'waffle.secret' => self::strong(),
+            'waffle.security.csrf.secret' => $weak,
+        ]), Constant::ENV_PROD);
+    }
+
+    /** La règle est une heuristique de forme : le refus dit ce qui est vérifié, sans promettre de bits. */
+    #[Test]
+    public function the_refusal_states_the_enforced_shape(): void
+    {
+        try {
+            SecretFactory::auth($this->config(['waffle.auth.secret' => str_repeat('a', 64)]), Constant::ENV_PROD);
+            self::fail('Secret faible accepté.');
+        } catch (RuntimeException $e) {
+            self::assertStringContainsString(
+                'au moins 64 caractères hexadécimaux ou 43 caractères base64',
+                $e->getMessage(),
+            );
+            self::assertStringNotContainsString('bits', $e->getMessage());
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function strongSecrets(): iterable
+    {
+        yield 'openssl rand -hex 32' => [bin2hex(random_bytes(32))];
+        yield 'openssl rand -base64 32' => [base64_encode(random_bytes(32))];
+        yield 'base64url sans remplissage' => [rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=')];
+    }
+
+    #[Test]
+    #[DataProvider('strongSecrets')]
+    public function production_accepts_a_generated_secret(string $strong): void
+    {
+        self::assertTrue(SecretFactory::isStrong($strong));
+        self::assertSame($strong, SecretFactory::auth($this->config([
+            'waffle.auth.secret' => $strong,
+        ]), Constant::ENV_PROD));
+        self::assertSame(
+            32,
+            strlen(SecretFactory::csrf($this->config(['waffle.secret' => $strong]), Constant::ENV_PROD)),
+        );
+    }
+
+    /** Hors production, 32 octets suffisent : le marqueur court de .env.example cède au hasard. */
+    #[Test]
+    public function outside_production_32_bytes_are_enough(): void
+    {
+        $weak = str_repeat('w', 32);
+
+        self::assertSame($weak, SecretFactory::auth($this->config(['waffle.auth.secret' => $weak]), Constant::ENV_DEV));
+    }
+
+    /** Un secret fort et déterministe : 64 caractères hexadécimaux, sans motif. */
+    private static function strong(string $seed = 'secret'): string
+    {
+        return hash('sha256', $seed);
     }
 }

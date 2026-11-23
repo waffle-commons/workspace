@@ -23,15 +23,38 @@ use Waffle\Commons\Contracts\Security\Csrf\Constant as CsrfConstant;
  *
  * Chaque valeur vient de sa clé de configuration (interpolée depuis
  * l'environnement) ou, à défaut, de l'environnement du processus ; une valeur vide
- * vaut absente. En production, un secret manquant ou plus court que 32 octets
- * refuse le démarrage (fail-closed). Hors production, un secret aléatoire propre
- * au processus permet de démarrer. Est « production » tout environnement autre que
+ * vaut absente. En production, un secret manquant ou faible refuse le démarrage
+ * (fail-closed) : la règle est celle de {@see self::isStrong()}, et la valeur
+ * d'exemple de `.env.example` (« ChangeMe ») y échoue par sa valeur (S-A04-07). Hors
+ * production, un secret de 32 octets ou plus est accepté tel quel, et à défaut un
+ * secret aléatoire propre au processus permet de démarrer. Est « production » tout environnement autre que
  * `dev` et `test` ({@see self::isProduction()}).
  *
  * Extraite d'AppKernelFactory, dont la complexité est au plafond CPLX-04.
  */
 final class SecretFactory
 {
+    /**
+     * S-A04-07 : le seuil de longueur d'un secret de production, exprimé en bits
+     * nominaux (HS256 et HMAC-SHA256 attendent une clé de 256 bits) : un caractère
+     * hexadécimal compte pour 4, tout autre caractère (base64, base64url) pour 6, soit
+     * au moins 64 caractères hexadécimaux ou 43 caractères base64. Ce n'est pas une
+     * mesure d'entropie : la longueur est jugée par l'alphabet, jamais le hasard.
+     */
+    public const int MIN_SECRET_BITS = 256;
+
+    /** S-A04-07 : nombre minimal de caractères distincts d'un secret de production. */
+    public const int MIN_DISTINCT_CHARACTERS = 10;
+
+    /**
+     * S-A04-07 : longueur des séquences qu'un secret de production ne répète jamais.
+     * Dans un secret tiré au hasard, une répétition de 8 caractères n'arrive pas.
+     */
+    private const int REPEAT_WINDOW = 8;
+
+    /** Le marqueur des valeurs d'exemple, refusé où qu'il apparaisse, quelle que soit la casse. */
+    private const string EXAMPLE_MARKER = 'changeme';
+
     /** Variable d'environnement du secret racine. */
     public const string APP_SECRET_ENV_KEY = 'APP_SECRET';
 
@@ -70,36 +93,21 @@ final class SecretFactory
     {
         $isProd = self::isProduction($env);
         $explicit = self::read($config, self::CSRF_SECRET_CONFIG_KEY, CsrfConstant::SECRET_ENV_KEY);
-
-        if ($explicit !== null && strlen($explicit) >= CsrfConstant::MIN_SECRET_BYTES) {
+        if (self::accepts($explicit, CsrfConstant::SECRET_ENV_KEY, $isProd)) {
             return $explicit;
         }
 
-        // Renseigné mais trop court : une erreur de configuration, que la production
-        // ne contourne pas en dérivant la clé d'APP_SECRET.
-        if ($explicit !== null && $isProd) {
-            throw new RuntimeException(sprintf(
-                'Secret CSRF plus court que %d octets en production. Corrigez "%s" ou la variable '
-                . 'd\'environnement %s, ou videz-la pour que la clé dérive d\'%s.',
-                CsrfConstant::MIN_SECRET_BYTES,
-                self::CSRF_SECRET_CONFIG_KEY,
-                CsrfConstant::SECRET_ENV_KEY,
-                self::APP_SECRET_ENV_KEY,
-            ));
-        }
-
+        // Hors production, un secret explicite trop court cède la place à la dérivation.
         $root = self::read($config, self::APP_SECRET_CONFIG_KEY, self::APP_SECRET_ENV_KEY);
-
-        if ($root !== null && strlen($root) >= CsrfConstant::MIN_SECRET_BYTES) {
+        if (self::accepts($root, self::APP_SECRET_ENV_KEY, $isProd)) {
             return hash_hkdf('sha256', $root, CsrfConstant::MIN_SECRET_BYTES, self::CSRF_KEY_INFO);
         }
 
         if ($isProd) {
             throw new RuntimeException(sprintf(
-                'Secret CSRF manquant en production : renseignez %s (%d octets ou plus), dont la clé '
+                'Secret CSRF manquant en production : renseignez %s (openssl rand -hex 32), dont la clé '
                 . 'CSRF dérive, ou %s.',
                 self::APP_SECRET_ENV_KEY,
-                CsrfConstant::MIN_SECRET_BYTES,
                 CsrfConstant::SECRET_ENV_KEY,
             ));
         }
@@ -114,17 +122,16 @@ final class SecretFactory
      */
     public static function auth(ConfigInterface $config, string $env): string
     {
+        $isProd = self::isProduction($env);
         $candidate = self::read($config, self::AUTH_SECRET_CONFIG_KEY, AuthConstant::SECRET_ENV_KEY);
-
-        if ($candidate !== null && strlen($candidate) >= AuthConstant::MIN_SECRET_BYTES) {
+        if (self::accepts($candidate, AuthConstant::SECRET_ENV_KEY, $isProd)) {
             return $candidate;
         }
 
-        if (self::isProduction($env)) {
+        if ($isProd) {
             throw new RuntimeException(sprintf(
-                'Secret du pont d\'authentification manquant ou plus court que %d octets en production. '
-                . 'Renseignez "%s" ou la variable d\'environnement %s.',
-                AuthConstant::MIN_SECRET_BYTES,
+                'Secret du pont d\'authentification manquant en production. Renseignez "%s" ou la '
+                . 'variable d\'environnement %s (openssl rand -hex 32).',
                 self::AUTH_SECRET_CONFIG_KEY,
                 AuthConstant::SECRET_ENV_KEY,
             ));
@@ -135,7 +142,76 @@ final class SecretFactory
     }
 
     /**
+     * S-A04-07 : une heuristique de forme, pas une mesure d'entropie. Vrai quand le
+     * secret compte au moins 64 caractères hexadécimaux ou 43 caractères base64
+     * ({@see self::MIN_SECRET_BITS} bits nominaux selon l'alphabet), au moins
+     * {@see self::MIN_DISTINCT_CHARACTERS} caractères distincts, ne répète aucune
+     * séquence de 8 caractères et ne contient pas « ChangeMe ». `openssl rand -hex 32`
+     * et `openssl rand -base64 32` y satisfont ; 32 fois le même caractère, une valeur
+     * d'exemple répétée ou 32 caractères hexadécimaux non.
+     */
+    public static function isStrong(#[\SensitiveParameter] string $secret): bool
+    {
+        $bitsPerCharacter = preg_match('/^[0-9a-fA-F]+$/', $secret) === 1 ? 4 : 6;
+
+        return (
+            (strlen($secret) * $bitsPerCharacter) >= self::MIN_SECRET_BITS
+            && count(array_unique(str_split($secret))) >= self::MIN_DISTINCT_CHARACTERS
+            && !str_contains(strtolower($secret), self::EXAMPLE_MARKER)
+            && !self::repeatsASequence($secret)
+        );
+    }
+
+    /**
+     * Le secret lu est-il utilisable ? En production, une valeur renseignée doit être
+     * forte, sinon le démarrage est refusé ; hors production, 32 octets suffisent.
+     *
+     * @param non-empty-string|null $value
+     *
+     * @phpstan-assert-if-true non-empty-string $value
+     *
+     * @throws RuntimeException Un secret faible en production.
+     */
+    private static function accepts(#[\SensitiveParameter] ?string $value, string $envKey, bool $isProd): bool
+    {
+        if ($value === null) {
+            return false;
+        }
+
+        if (!$isProd) {
+            return strlen($value) >= CsrfConstant::MIN_SECRET_BYTES;
+        }
+
+        if (!self::isStrong($value)) {
+            throw new RuntimeException(sprintf(
+                '%s est trop faible pour la production : il faut au moins 64 caractères hexadécimaux '
+                . 'ou 43 caractères base64, dont %d distincts, sans séquence répétée ni valeur '
+                . 'd\'exemple (« ChangeMe »). Générez-le au hasard : openssl rand -hex 32.',
+                $envKey,
+                self::MIN_DISTINCT_CHARACTERS,
+            ));
+        }
+
+        return true;
+    }
+
+    /** Vrai quand une séquence de {@see self::REPEAT_WINDOW} caractères revient plus loin. */
+    private static function repeatsASequence(#[\SensitiveParameter] string $secret): bool
+    {
+        $last = strlen($secret) - self::REPEAT_WINDOW;
+        for ($offset = 0; $offset < $last; $offset++) {
+            if (strpos($secret, substr($secret, $offset, self::REPEAT_WINDOW), $offset + 1) !== false) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * La clé de configuration l'emporte, sinon l'environnement du processus ; vide vaut absent.
+     *
+     * @return non-empty-string|null
      */
     private static function read(ConfigInterface $config, string $key, string $envKey): ?string
     {
