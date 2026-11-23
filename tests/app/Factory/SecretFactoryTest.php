@@ -255,4 +255,22 @@ final class SecretFactoryTest extends TestCase
         self::assertSame(32, strlen($first));
         self::assertNotSame($first, SecretFactory::auth($this->config([]), Constant::ENV_DEV));
     }
+
+    /** S-A02-02 : seuls `dev` et `test`, écrits tels quels, échappent aux garde-fous de la production. */
+    public function testToutEnvironnementAutreQueDevEtTestEstLaProduction(): void
+    {
+        static::assertFalse(SecretFactory::isProduction(Constant::ENV_DEV));
+        static::assertFalse(SecretFactory::isProduction(Constant::ENV_TEST));
+        foreach ([Constant::ENV_PROD, 'staging', 'Dev', 'production', ''] as $env) {
+            static::assertTrue(SecretFactory::isProduction($env), $env);
+        }
+    }
+
+    #[Test]
+    public function a_staging_environment_refuses_to_boot_without_an_auth_secret(): void
+    {
+        $this->expectException(RuntimeException::class);
+
+        SecretFactory::auth($this->config([]), 'staging');
+    }
 }

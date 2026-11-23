@@ -43,9 +43,18 @@ final class AppKernelFactoryTest extends TestCase
     public function testProdWithDebugTrueThrowsFailClosed(): void
     {
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('APP_ENV=prod avec APP_DEBUG=true');
+        $this->expectExceptionMessage('APP_DEBUG=true n\'est admis qu\'avec APP_ENV=dev ou test');
 
         AppKernelFactory::create(env: 'prod', debug: true);
+    }
+
+    /** S-A02-02 : tout environnement autre que dev et test reçoit les garde-fous de la production. */
+    public function testUnEnvironnementInconnuAvecLeDebugRefuseLeDemarrage(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('APP_DEBUG=true n\'est admis qu\'avec APP_ENV=dev ou test');
+
+        AppKernelFactory::create(env: 'staging', debug: true);
     }
 
     #[DataProvider('safeCombinations')]

@@ -8,7 +8,12 @@ use PHPUnit\Framework\TestCase;
 use Psr\Http\Server\MiddlewareInterface;
 use RuntimeException;
 use Waffle\Commons\Auth\Middleware\AuthenticationMiddleware;
+use Waffle\Commons\Contracts\Constant\Constant;
+use Waffle\Commons\ErrorHandler\Middleware\ErrorHandlerMiddleware;
+use Waffle\Commons\Pipeline\Exception\InvalidTrustedHostsException;
 use Waffle\Commons\Pipeline\Middleware\ProbeMiddleware;
+use Waffle\Commons\Pipeline\Middleware\SecureHeadersMiddleware;
+use Waffle\Commons\Pipeline\Middleware\TrustedHostMiddleware;
 use Waffle\Commons\Security\Middleware\AnonymousSessionMiddleware;
 use Waffle\Commons\Security\Middleware\RateLimitMiddleware;
 use Workspace\Factory\AppKernelFactory;
@@ -56,6 +61,47 @@ final class KernelWiringTest extends TestCase
             self::indexOf($stack, OnlyOnPathsMiddleware::class) + 1,
             self::indexOf($stack, ProbeMiddleware::class),
         );
+    }
+
+    /** Les réponses d'erreur (400 d'hôte, 401, 404, 429, 500…) portent aussi les en-têtes de sécurité. */
+    public function testLesEnTetesDeSecuriteEnveloppentLeGestionnaireDErreurs(): void
+    {
+        $stack = self::stack();
+
+        static::assertSame(0, self::indexOf($stack, SecureHeadersMiddleware::class));
+        static::assertSame(1, self::indexOf($stack, ErrorHandlerMiddleware::class));
+        static::assertCount(1, self::indexesOf($stack, SecureHeadersMiddleware::class));
+    }
+
+    /** S-A02-08 : `waffle.security.cookie.secure` force l'attribut Secure du cookie de session. */
+    public function testLeCookieDeSessionEstForceSecureParLaConfiguration(): void
+    {
+        $stack = self::stack();
+        $session = $stack[self::indexOf($stack, AnonymousSessionMiddleware::class)];
+
+        static::assertTrue(new \ReflectionProperty(AnonymousSessionMiddleware::class, 'forceSecureCookie')->getValue(
+            $session,
+        ));
+    }
+
+    /** S-A02-03 : hors dev et test, une liste d'hôtes de confiance vide refuse le démarrage. */
+    public function testHorsDeveloppementUneListeDHotesVideRefuseLeDemarrage(): void
+    {
+        $this->expectException(InvalidTrustedHostsException::class);
+
+        AppKernelFactory::trustedHostMiddleware([], 'staging');
+    }
+
+    public function testEnDeveloppementUneListeDHotesVideEstAdmise(): void
+    {
+        static::assertInstanceOf(TrustedHostMiddleware::class, AppKernelFactory::trustedHostMiddleware(
+            [],
+            Constant::ENV_DEV,
+        ));
+        static::assertInstanceOf(TrustedHostMiddleware::class, AppKernelFactory::trustedHostMiddleware(
+            ['localhost'],
+            Constant::ENV_PROD,
+        ));
     }
 
     /** @return list<MiddlewareInterface> */
