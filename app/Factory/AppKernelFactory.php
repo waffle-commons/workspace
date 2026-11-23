@@ -222,8 +222,10 @@ final class AppKernelFactory
         // SEC-01 (Beta-1, option C) : gestionnaire CSRF sans état, basé sur un HMAC
         // lié à un SID anonyme par navigateur. La clé est WAFFLE_CSRF_SECRET, ou à
         // défaut dérive d'APP_SECRET (SecretFactory::csrf()) ; sans l'un ni l'autre,
-        // la production refuse de démarrer.
-        $csrfTokenManager = new CsrfTokenManager(secret: SecretFactory::csrf($config, $env));
+        // la production refuse de démarrer. Hors production, un secret que la règle
+        // KeyMaterial refuse est ignoré, annoncé sur le canal SECURITY (S-A04-07).
+        $secretLogger = new StreamLogger(channel: LogChannel::SECURITY);
+        $csrfTokenManager = new CsrfTokenManager(secret: SecretFactory::csrf($config, $env, $secretLogger));
         $container->set(CsrfTokenManagerInterface::class, $csrfTokenManager);
 
         // Client HTTP PSR-18 brut (paquet waffle-commons/http-client). Il n'est
@@ -259,7 +261,7 @@ final class AppKernelFactory
         // 3-bis. Pont d'Authentification Universel (RFC-021, paquet waffle-commons/auth).
         // Secret partagé fail-closed : absent ou < 32 octets ⇒ avortement du boot
         // en production (MissingAuthSecretException dans les constructeurs).
-        $authSecret = SecretFactory::auth($config, $env);
+        $authSecret = SecretFactory::auth($config, $env, $secretLogger);
 
         // Porteur d'identité à portée requête — SEUL service mutable du pont.
         // Enregistré dans le conteneur : ResettableInterface ⇒ vidé à chaque
