@@ -342,7 +342,14 @@ final class AppKernelFactory
         $webAuthnCeremony = new WebAuthnCeremony($webAuthnVerifier, $credentialRepository);
         $container->set(WebAuthnCeremony::class, $webAuthnCeremony);
 
-        $authenticators[] = new WebAuthnAuthenticator($webAuthnVerifier, $challengeStore, $credentialRepository);
+        // Le journal reçoit l'avertissement de l'authenticator : ce dépôt n'offre pas la
+        // comparaison atomique du compteur (SignCountCompareAndSetInterface).
+        $authenticators[] = new WebAuthnAuthenticator(
+            $webAuthnVerifier,
+            $challengeStore,
+            $credentialRepository,
+            new StreamLogger(channel: LogChannel::SECURITY),
+        );
 
         $authBridge = new AuthenticationBridge($securityContext, $authenticators);
         $container->set(AuthenticationBridgeInterface::class, $authBridge);

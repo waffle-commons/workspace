@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Workspace\WebAuthn;
 
+use Waffle\Commons\Auth\WebAuthn\Exception\InvalidWebAuthnAssertionException;
 use Waffle\Commons\Auth\WebAuthn\RegisteredCredential;
 use Waffle\Commons\Contracts\Auth\WebAuthn\CredentialRepositoryInterface;
 use Waffle\Commons\Contracts\Auth\WebAuthn\RegisteredCredentialInterface;
@@ -24,6 +25,12 @@ use function array_values;
  *
  * NB : un store *par processus* signifie qu'un enregistrement effectué sur un
  * worker n'est PAS visible des autres — acceptable pour la démo, jamais en prod.
+ *
+ * Le dépôt n'implémente PAS `SignCountCompareAndSetInterface` : propre à un
+ * processus, il ne voit pas l'assertion d'un clone servie par un autre worker, et
+ * n'offre donc aucune comparaison atomique. Le WebAuthnAuthenticator le signale
+ * dans son journal et écrit le compteur par {@see self::updateSignCount()}, qui
+ * refuse lui-même un compteur qui n'avance pas.
  */
 final class InMemoryCredentialRepository implements CredentialRepositoryInterface, ResettableInterface
 {
@@ -69,6 +76,18 @@ final class InMemoryCredentialRepository implements CredentialRepositoryInterfac
         $existing = $this->byCredentialId[$credentialId] ?? null;
         if ($existing === null) {
             return;
+        }
+
+        // Le contrat : jamais une valeur inférieure ou égale à celle stockée, sauf 0
+        // sur un 0 stocké (authentificateur sans compteur). Un refus est un échec
+        // d'assertion (401) ; la valeur stockée reste intacte.
+        $stored = $existing->signCount();
+        if ($signCount <= $stored && !($signCount === 0 && $stored === 0)) {
+            throw new InvalidWebAuthnAssertionException(sprintf(
+                'Le compteur de signatures WebAuthn doit avancer : %d ne remplace pas %d.',
+                $signCount,
+                $stored,
+            ));
         }
 
         $this->byCredentialId[$credentialId] = new RegisteredCredential(
