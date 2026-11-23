@@ -54,9 +54,7 @@ use Waffle\Commons\Contracts\Reactive\BroadcastBufferInterface;
 use Waffle\Commons\Contracts\Security\Csrf\CsrfTokenManagerInterface;
 use Waffle\Commons\Contracts\Serializer\DtoSerializerInterface;
 use Waffle\Commons\Contracts\Service\ReflectionServiceInterface;
-use Waffle\Commons\Contracts\Telemetry\Metrics\MetricsCollectorInterface;
 use Waffle\Commons\Contracts\Telemetry\Metrics\MetricsRegistryInterface;
-use Waffle\Commons\Contracts\Telemetry\Metrics\NullMetricsRegistry;
 use Waffle\Commons\Contracts\Telemetry\NullTextMapPropagator;
 use Waffle\Commons\Contracts\Telemetry\NullTracer;
 use Waffle\Commons\Contracts\Telemetry\TracerInterface;
@@ -77,7 +75,6 @@ use Waffle\Commons\HttpClient\Security\SsrfGuard;
 use Waffle\Commons\Log\Channel\LogChannel;
 use Waffle\Commons\Log\StreamLogger;
 use Waffle\Commons\Pipeline\CoreRoutingMiddleware;
-use Waffle\Commons\Pipeline\Middleware\ProbeMiddleware;
 use Waffle\Commons\Pipeline\Middleware\SecureHeadersMiddleware;
 use Waffle\Commons\Pipeline\Middleware\TrustedHostMiddleware;
 use Waffle\Commons\Pipeline\MiddlewareStack;
@@ -94,13 +91,6 @@ use Waffle\Commons\Security\Security;
 use Waffle\Commons\Serializer\Normalizer\CompiledNormalizerLoader;
 use Waffle\Commons\Serializer\Serializer;
 use Waffle\Commons\Telemetry\Cache\MeteredCache;
-use Waffle\Commons\Telemetry\Collector\GcCollector;
-use Waffle\Commons\Telemetry\Collector\MemoryCollector;
-use Waffle\Commons\Telemetry\Collector\PoolUtilizationCollector;
-use Waffle\Commons\Telemetry\Exporter\PrometheusExporter;
-use Waffle\Commons\Telemetry\Metric\ApcuMetricStore;
-use Waffle\Commons\Telemetry\Metric\MetricsRegistry;
-use Waffle\Commons\Telemetry\Middleware\MetricsMiddleware;
 use Waffle\Commons\Telemetry\Middleware\TracingMiddleware;
 use Waffle\Commons\TelemetryOtel\Factory\OtelTracerFactory;
 use Waffle\Commons\TelemetryOtel\Propagation\W3CTraceContextPropagator;
@@ -408,10 +398,10 @@ final class AppKernelFactory
         // 5t. Télémétrie (AXE 5 OBS-02) — endpoint /waffle-metrics + métriques de requête.
         //     Compteurs en mémoire partagée APCu (jamais sur le tas worker) ; repli no-op
         //     sans APCu. Placé tôt : /waffle-metrics court-circuite avant le pipeline applicatif
-        //     et applique sa propre sécurité (fail-closed : localhost uniquement par défaut).
-        $metricsRegistry = ApcuMetricStore::isAvailable()
-            ? new MetricsRegistry(new ApcuMetricStore())
-            : new NullMetricsRegistry();
+        //     et applique sa propre sécurité fail-closed, réglée par `waffle.telemetry.metrics.*`
+        //     (S-A01-08) : le jeton porteur ou une adresse de la liste, rien par défaut.
+        $metricStore = MetricsFactory::store();
+        $metricsRegistry = MetricsFactory::registry($metricStore);
         $container->set(MetricsRegistryInterface::class, $metricsRegistry);
 
         // 5u. Cache PSR-16 (RFC-013), pool de connexions + migration runner (RFC-022).
@@ -425,33 +415,45 @@ final class AppKernelFactory
         $cache = new MeteredCache($rawCache, $metricsRegistry);
         $container->set(CacheInterface::class, $cache);
 
-        $collectors = [new MemoryCollector(), new GcCollector(), new PoolUtilizationCollector()];
-        if ($metricsRegistry instanceof MetricsCollectorInterface) {
-            $collectors[] = $metricsRegistry;
-        }
+        // Le magasin APCu est exporté comme collecteur : `waffle_metrics_series_dropped_total`.
+        $stack->add(middleware: MetricsFactory::middleware(
+            $config,
+            $metricsRegistry,
+            $metricStore,
+            $responseFactory,
+            $streamFactory,
+        ));
 
-        $stack->add(
-            middleware: new MetricsMiddleware(
-                new PrometheusExporter($collectors),
-                $responseFactory,
-                $streamFactory,
-                null,
-                ['127.0.0.1', '::1'],
-            ),
+        // Journal du canal SECURITY, partagé par les limiteurs, AuthenticationMiddleware,
+        // CsrfMiddleware et SecurityMiddleware — les échecs d'autorisation convergent
+        // vers la même piste d'audit (IP + raison), au lieu de finir en CRITICAL non
+        // différencié sur le canal générique app.
+        $secureLogger = new StreamLogger(channel: LogChannel::SECURITY);
+
+        // 5w-bis. Seau de /readyz (S-A02-09) : chaque sonde interroge la base, et
+        //     RFC-023 interdit d'en cacher le résultat ; compté par IP, juste devant les
+        //     sondes. Une panne de Redis le laisse toujours passer.
+        $probeRateLimit = RateLimitFactory::probes(
+            $config,
+            $securityContext,
+            $responseFactory,
+            $secureLogger,
+            $metricsRegistry,
         );
+        if ($probeRateLimit !== null) {
+            $stack->add(middleware: $probeRateLimit);
+        }
 
         // 5w. Sondes d'orchestrateur (OPS-01, RFC-023) — /healthz et /readyz, avant le
         //     traçage (pas de span ni de métrique de requête) et avant TrustedHost (la
-        //     sonde kubelet porte l'IP du pod en Host). Rapport détaillé : localhost.
-        $stack->add(
-            middleware: new ProbeMiddleware(
-                HealthFactory::readinessProbe($config, $connectionPool, $rawCache, $metricsRegistry),
-                $responseFactory,
-                $streamFactory,
-                null,
-                ['127.0.0.1', '::1'],
-            ),
-        );
+        //     sonde kubelet porte l'IP du pod en Host). Le rapport détaillé suit la règle
+        //     d'accès de /waffle-metrics.
+        $stack->add(middleware: MetricsFactory::probes(
+            $config,
+            HealthFactory::readinessProbe($config, $connectionPool, $rawCache, $metricsRegistry),
+            $responseFactory,
+            $streamFactory,
+        ));
         $stack->add(middleware: new TracingMiddleware($tracer, $metricsRegistry, $tracePropagator));
 
         // 5a. Allow-list des hôtes — première barrière exécutable du pipeline,
@@ -476,12 +478,6 @@ final class AppKernelFactory
         // SecurityContext est injecté pour la ROTATION du SID à l'authentification
         // (SEC-01 fixation de session) : un SID présenté avant login est régénéré.
         $stack->add(middleware: new AnonymousSessionMiddleware($securityContext));
-
-        // Journal du canal SECURITY, partagé par AuthenticationMiddleware,
-        // CsrfMiddleware et SecurityMiddleware — les trois échecs d'autorisation
-        // convergent vers la même piste d'audit (IP + raison), au lieu de finir
-        // en CRITICAL non différencié sur le canal générique app.
-        $secureLogger = new StreamLogger(channel: LogChannel::SECURITY);
 
         // 5a-preauth. Limitation de débit pré-authentification (S-A06-01) : un
         // identifiant refusé lève avant le limiteur post-authentification

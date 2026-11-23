@@ -19,6 +19,7 @@ use Workspace\Factory\RateLimitFactory;
 use Workspace\Factory\RedisKeyNamespace;
 use WorkspaceTests\Fixture\ArrayConfig;
 use WorkspaceTests\Fixture\TestRedis;
+use WorkspaceTests\Queue\JournalEspion;
 
 /**
  * La limitation de débit du workspace (NET-01) : aucun middleware quand elle est
@@ -104,6 +105,150 @@ final class RateLimitFactoryTest extends TestCase
         );
     }
 
+    /** S-A06-02 : la longueur du préfixe IPv6 compté vient de `ipv6_prefix_length`. */
+    public function testLaLongueurDuPrefixeIpv6VientDeLaConfiguration(): void
+    {
+        $network = self::documentationNetwork();
+        $parAdresse = self::limiter($this->liveConfig([
+            self::KEY . 'capacity' => 1,
+            self::KEY . 'ipv6_prefix_length' => 128,
+        ]));
+
+        static::assertSame(
+            200,
+            $parAdresse->process(self::request($network . '::1'), self::handler())->getStatusCode(),
+        );
+        static::assertSame(
+            200,
+            $parAdresse->process(self::request($network . '::2'), self::handler())->getStatusCode(),
+        );
+    }
+
+    public function testParDefautUnReseauIpv6De64PartageUnSeul(): void
+    {
+        $network = self::documentationNetwork();
+        $limiter = self::limiter($this->liveConfig([self::KEY . 'capacity' => 1]));
+
+        static::assertSame(200, $limiter->process(self::request($network . '::1'), self::handler())->getStatusCode());
+        static::assertSame(429, $limiter->process(self::request($network . '::2'), self::handler())->getStatusCode());
+    }
+
+    /** Un refus laisse une trace : journalisé et compté (S-A09-03 est opt-in). */
+    public function testUnRefusEstJournaliseEtCompte(): void
+    {
+        $journal = new JournalEspion();
+        $metrics = $this->createMock(MetricsRegistryInterface::class);
+        $metrics->expects($this->once())->method('increment')->with(RateLimitMiddleware::DENIALS_METRIC, 1.0, [
+            'mode' => RateLimitMiddleware::DENIAL_MODE_LIMIT,
+        ]);
+        $limiter = RateLimitFactory::middleware(
+            $this->liveConfig([self::KEY . 'capacity' => 1]),
+            new SecurityContext(),
+            new ResponseFactory(),
+            $journal,
+            $metrics,
+        );
+        static::assertInstanceOf(RateLimitMiddleware::class, $limiter);
+        $client = self::documentationIp();
+
+        $limiter->process(self::request($client), self::handler());
+        static::assertSame(429, $limiter->process(self::request($client), self::handler())->getStatusCode());
+        static::assertSame(['warning'], array_column($journal->entries, 0));
+    }
+
+    /**
+     * S-A02-09 : un seau propre à /readyz, compté par IP, monté devant les sondes
+     * (RFC-023 interdit d'en cacher le résultat). Les autres chemins n'y comptent pas.
+     */
+    public function testLeSeauDeLaSondeNeLimiteQueReadyz(): void
+    {
+        $limiter = RateLimitFactory::probes(
+            $this->liveConfig([self::KEY . 'probes.capacity' => 1]),
+            new SecurityContext(),
+            new ResponseFactory(),
+            new NullLogger(),
+        );
+        static::assertNotNull($limiter);
+        $client = self::documentationIp();
+        $readyz = static fn(): ServerRequestInterface => new ServerRequestFactory()->createServerRequest(
+            'GET',
+            'https://localhost/readyz',
+            ['REMOTE_ADDR' => $client],
+        );
+
+        static::assertSame(200, $limiter->process($readyz(), self::handler())->getStatusCode());
+        static::assertSame(429, $limiter->process($readyz(), self::handler())->getStatusCode());
+        static::assertSame(200, $limiter->process(self::request($client), self::handler())->getStatusCode());
+        $namespace = $this->namespace;
+        static::assertIsString($namespace);
+        $cles = TestRedis::keys($namespace);
+        static::assertNotSame([], $cles);
+        foreach ($cles as $cle) {
+            static::assertStringStartsWith($namespace . RateLimitFactory::PROBE_PREFIX, $cle);
+        }
+    }
+
+    /** Une panne de Redis ne fait jamais tomber les sondes, même en mode « closed ». */
+    public function testLeSeauDeLaSondeLaisseToujoursPasserSurUnePanne(): void
+    {
+        $limiter = RateLimitFactory::probes(
+            new ArrayConfig([
+                self::KEY . 'enabled' => true,
+                self::KEY . 'redis_dsn' => 'redis://127.0.0.1:1',
+                self::KEY . 'on_storage_failure' => 'closed',
+            ]),
+            new SecurityContext(),
+            new ResponseFactory(),
+            new NullLogger(),
+        );
+        static::assertNotNull($limiter);
+
+        $request = new ServerRequestFactory()->createServerRequest('GET', 'https://localhost/readyz', [
+            'REMOTE_ADDR' => self::documentationIp(),
+        ]);
+        static::assertSame(200, $limiter->process($request, self::handler())->getStatusCode());
+    }
+
+    public function testAucunSeauDeSondeQuandLeLimiteurOuCeSeauEstCoupe(): void
+    {
+        static::assertNull(RateLimitFactory::probes(
+            new ArrayConfig([self::KEY . 'enabled' => false]),
+            new SecurityContext(),
+            new ResponseFactory(),
+            new NullLogger(),
+        ));
+        static::assertNull(RateLimitFactory::probes(
+            new ArrayConfig([self::KEY . 'enabled' => true, self::KEY . 'probes.enabled' => false]),
+            new SecurityContext(),
+            new ResponseFactory(),
+            new NullLogger(),
+        ));
+    }
+
+    /**
+     * Le limiteur actif sur le Redis vivant, sous un espace de clés de test neuf.
+     *
+     * @param array<string, int|string|bool|list<int|string>> $values
+     */
+    private function liveConfig(array $values): ArrayConfig
+    {
+        $dsn = TestRedis::liveDsnOrSkip();
+        $this->namespace = TestRedis::freshNamespace();
+
+        return new ArrayConfig([
+            self::KEY . 'enabled' => true,
+            self::KEY . 'redis_dsn' => $dsn,
+            RedisKeyNamespace::CONFIG_KEY => $this->namespace,
+            ...$values,
+        ]);
+    }
+
+    /** Un réseau /64 de documentation (RFC 3849) neuf. */
+    private static function documentationNetwork(): string
+    {
+        return sprintf('2001:db8:%x:%x', random_int(0, 0xffff), random_int(0, 0xffff));
+    }
+
     private static function limiter(ArrayConfig $config): RateLimitMiddleware
     {
         $limiter = RateLimitFactory::middleware(
@@ -117,10 +262,13 @@ final class RateLimitFactoryTest extends TestCase
         return $limiter;
     }
 
-    /** Une IPv6 de documentation (RFC 3849) neuve : son seau n'a pas d'histoire. */
+    /**
+     * Une IPv6 de documentation (RFC 3849) neuve, dans son propre /64 : le limiteur
+     * compte une IPv6 par son préfixe, son seau n'a donc pas d'histoire.
+     */
     private static function documentationIp(): string
     {
-        return sprintf('2001:db8::%x:%x', random_int(0, 0xffff), random_int(0, 0xffff));
+        return self::documentationNetwork() . '::1';
     }
 
     private static function request(string $remoteAddress): ServerRequestInterface

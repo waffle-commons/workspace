@@ -6,3 +6,10 @@ waffle:
   random:
     some_key: 'some_value'
 
+  # En dev seulement : la boucle locale lit /waffle-metrics et le rapport détaillé de
+  # /readyz (S-A01-08). L'application n'ouvre aucune adresse par défaut (config/app.yaml).
+  telemetry:
+    metrics:
+      allowed_ips:
+        - '127.0.0.1'
+        - '::1'

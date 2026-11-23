@@ -13,16 +13,21 @@ use Waffle\Commons\Contracts\RateLimit\TokenBucket;
 use Waffle\Commons\Contracts\Telemetry\Metrics\MetricsRegistryInterface;
 use Waffle\Commons\Data\RateLimit\RedisLimiterStateStorage;
 use Waffle\Commons\Http\ClientIp\TrustedProxyClientIpResolver;
+use Waffle\Commons\Pipeline\Middleware\ProbeMiddleware;
 use Waffle\Commons\Security\Middleware\RateLimitMiddleware;
 use Waffle\Commons\Security\RateLimit\RateLimiter;
 use Waffle\Commons\Security\RateLimit\StorageFailureMode;
+use Workspace\Middleware\OnlyOnPathsMiddleware;
 
 /**
  * Limitation de débit de l'application (NET-01, RFC-017 §3.1), sortie de
  * l'AppKernelFactory pour tenir sa complexité sous le seuil de 50.
  *
- * Deux seaux à jetons partagés dans le Redis de `waffle.security.rate_limit.redis_dsn`
+ * Trois seaux à jetons partagés dans le Redis de `waffle.security.rate_limit.redis_dsn`
  * (jamais en mémoire du worker) :
+ * - sonde de disponibilité ({@see self::probes()}), monté devant ProbeMiddleware et
+ *   compté par IP sur `/readyz` seul : chaque sonde interroge la base, et RFC-023
+ *   interdit d'en cacher le résultat (S-A02-09) ;
  * - pré-authentification ({@see self::preAuthentication()}), monté devant le pont
  *   d'authentification et compté par IP cliente : un identifiant refusé lève avant
  *   le second limiteur, ce premier seau compte donc chaque tentative (S-A06-01) ;
@@ -32,13 +37,23 @@ use Waffle\Commons\Security\RateLimit\StorageFailureMode;
  * L'IP est résolue derrière les proxys de confiance. Pas de middleware (null) quand
  * `waffle.security.rate_limit.enabled` n'est pas vrai. Une panne de Redis applique
  * `on_storage_failure` avec un avertissement et la métrique `waffle_ratelimit_storage_errors_total`.
+ * Chaque refus est journalisé et compté (`waffle_ratelimit_denials_total`). Une IPv6
+ * compte par son préfixe de `ipv6_prefix_length` bits (64 par défaut, S-A06-02).
  */
 final class RateLimitFactory
 {
     /** Préfixe Redis des seaux pré-authentification, distinct des seaux post-authentification. */
     public const string PRE_AUTH_PREFIX = RedisLimiterStateStorage::DEFAULT_PREFIX . 'preauth:';
 
+    /** Préfixe Redis des seaux de la sonde de disponibilité. */
+    public const string PROBE_PREFIX = RedisLimiterStateStorage::DEFAULT_PREFIX . 'probe:';
+
     private const string KEY = 'waffle.security.rate_limit.';
+
+    private const string PROBE_KEY = self::KEY . 'probes.';
+
+    /** Une sonde kubelet toutes les 10 s en consomme 6 par minute : la marge est large. */
+    private const int DEFAULT_PROBE_CAPACITY = 60;
 
     private const string PRE_AUTH_KEY = self::KEY . 'pre_auth.';
 
@@ -71,6 +86,7 @@ final class RateLimitFactory
             self::limiter($config, $storage, $bucket, $logger, $metrics),
             $securityContext,
             $responseFactory,
+            new RateLimitObservers($logger, $metrics),
         );
     }
 
@@ -97,6 +113,7 @@ final class RateLimitFactory
             self::limiter($config, self::redis($config, self::PRE_AUTH_PREFIX), $bucket, $logger, $metrics),
             $securityContext,
             $responseFactory,
+            new RateLimitObservers($logger, $metrics),
         );
     }
 
@@ -121,6 +138,7 @@ final class RateLimitFactory
             self::limiter($config, $storage, $bucket, $logger, null),
             $securityContext,
             $responseFactory,
+            new RateLimitObservers($logger),
         );
     }
 
@@ -144,14 +162,71 @@ final class RateLimitFactory
         );
     }
 
-    /** Le middleware d'un limiteur, compté par sujet ou par IP cliente. */
+    /**
+     * Le seau de la sonde de disponibilité, à monter juste avant ProbeMiddleware :
+     * `/readyz` seul (la vivacité ne touche aucune dépendance), compté par IP.
+     * `probes.capacity` (60 par défaut) et `probes.period_seconds` (60) ;
+     * `probes.enabled: false` le retire seul. Une panne de Redis laisse toujours
+     * passer : la disponibilité ne doit pas dépendre du limiteur.
+     */
+    public static function probes(
+        ConfigInterface $config,
+        SecurityContextInterface $securityContext,
+        ResponseFactoryInterface $responseFactory,
+        LoggerInterface $logger,
+        ?MetricsRegistryInterface $metrics = null,
+    ): ?OnlyOnPathsMiddleware {
+        if (
+            $config->getBool(self::KEY . 'enabled') !== true
+            || $config->getBool(self::PROBE_KEY . 'enabled') === false
+        ) {
+            return null;
+        }
+
+        $bucket = new TokenBucket(
+            $config->getInt(self::PROBE_KEY . 'capacity') ?? self::DEFAULT_PROBE_CAPACITY,
+            $config->getInt(self::PROBE_KEY . 'period_seconds') ?? self::DEFAULT_PERIOD_SECONDS,
+        );
+        $limiter = new RateLimiter(
+            self::redis($config, self::PROBE_PREFIX),
+            $bucket,
+            StorageFailureMode::Open,
+            $logger,
+            $metrics,
+        );
+
+        return new OnlyOnPathsMiddleware(
+            [ProbeMiddleware::READINESS_PATH],
+            self::rateLimit(
+                $config,
+                $limiter,
+                $securityContext,
+                $responseFactory,
+                new RateLimitObservers($logger, $metrics),
+            ),
+        );
+    }
+
+    /**
+     * Le middleware d'un limiteur, compté par sujet ou par IP cliente : chaque refus
+     * est journalisé et compté, une IPv6 compte par son préfixe de `ipv6_prefix_length` bits.
+     */
     private static function rateLimit(
         ConfigInterface $config,
         RateLimiter $limiter,
         SecurityContextInterface $securityContext,
         ResponseFactoryInterface $responseFactory,
+        RateLimitObservers $observers,
     ): RateLimitMiddleware {
-        return new RateLimitMiddleware($limiter, self::clientIp($config), $securityContext, $responseFactory);
+        return new RateLimitMiddleware(
+            $limiter,
+            self::clientIp($config),
+            $securityContext,
+            $responseFactory,
+            $config->getInt(self::KEY . 'ipv6_prefix_length') ?? RateLimitMiddleware::DEFAULT_IPV6_PREFIX_LENGTH,
+            $observers->logger,
+            $observers->metrics,
+        );
     }
 
     /** Les seaux dans le Redis de `redis_dsn`, sous `$prefix` (précédé de `waffle.redis.namespace`). */

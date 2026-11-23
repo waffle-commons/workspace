@@ -24,6 +24,18 @@ waffle:
     # puis patiente ; tant qu'il existe, /readyz répond 503 alors que PHP sert encore
     # le reste du trafic. Ensuite SIGTERM, et le grace_period de Caddy draine l'en-cours.
     drain_marker: '/tmp/waffle-draining'
+  # Accès à /waffle-metrics et au rapport détaillé de /readyz (S-A01-08) : le jeton
+  # porteur `token` (METRICS_TOKEN, 32 octets ou plus, sinon le démarrage est refusé)
+  # ou une adresse TCP exacte de `allowed_ips`. Rien par défaut : sans l'un ni l'autre,
+  # l'endpoint répond 404 à tous, boucle locale comprise (config/app_dev.yaml ouvre la
+  # boucle locale en dev). Une requête qui porte un en-tête de transfert
+  # (X-Forwarded-For…) n'est jamais admise par son adresse. Derrière un proxy qui n'en
+  # ajoute aucun, chaque client paraît venir du proxy : configurez alors le jeton et
+  # laissez la liste vide.
+  telemetry:
+    metrics:
+      token: '%env(METRICS_TOKEN)%'
+      allowed_ips: []
   security:
     # Limitation de débit (NET-01, RFC-017 §3.1) : seau à jetons partagé dans le
     # Redis de `redis_dsn`. `capacity` requêtes par `period_seconds`, rafales
@@ -44,6 +56,16 @@ waffle:
         enabled: true
         capacity: 120
         period_seconds: 60
+      # Seau de la sonde /readyz, compté par IP et monté devant les sondes : chaque
+      # sonde interroge la base (RFC-023 en interdit le cache). Une panne de Redis le
+      # laisse toujours passer. /healthz n'y compte pas.
+      probes:
+        enabled: true
+        capacity: 60
+        period_seconds: 60
+      # Une IPv6 compte par son préfixe de cette longueur, en bits (S-A06-02) : un
+      # client qui tourne dans son /64 ne remplit pas un seau neuf à chaque adresse.
+      ipv6_prefix_length: 64
     level: 10
     csrf:
       # Clé de signature des jetons CSRF HMAC sans état (Beta-1 / SEC-01), 32 octets
