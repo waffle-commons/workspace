@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace WorkspaceTests\Factory;
 
 use PDO;
+use PDOException;
 use PHPUnit\Framework\TestCase;
 use Waffle\Commons\Config\Config;
 use Waffle\Commons\Contracts\Constant\Constant;
@@ -103,5 +104,124 @@ final class ConnectionPoolFactoryTest extends TestCase
         static::assertSame(1, $pool->activeCount());
 
         $pool->reset();
+    }
+
+    /** S-A10-07 : la durée maximale d'une requête SQL, 5 s par défaut, 0 la coupe. */
+    public function testLaDureeMaximaleDUneRequeteVautCinqSecondesParDefaut(): void
+    {
+        $key = 'waffle.database.statement_timeout_ms';
+        static::assertSame(5000, ConnectionPoolFactory::resolveStatementTimeout(new ArrayConfig([])));
+        static::assertSame(0, ConnectionPoolFactory::resolveStatementTimeout(new ArrayConfig([$key => '0'])));
+        static::assertSame(5000, ConnectionPoolFactory::resolveStatementTimeout(new ArrayConfig([$key => '-1'])));
+    }
+
+    /**
+     * Le réglage de session posé sur chaque connexion neuve : PostgreSQL et MySQL en
+     * millisecondes, MariaDB en secondes ; aucun pour SQLite ni quand il est coupé.
+     */
+    public function testLaDureeMaximaleEstPoseeDansLeDialecteDeChaqueMoteur(): void
+    {
+        static::assertSame('SET statement_timeout = 2500', ConnectionPoolFactory::statementTimeoutSql('pgsql', 2500));
+        static::assertSame('SET SESSION max_execution_time = 2500', ConnectionPoolFactory::statementTimeoutSql(
+            'mysql',
+            2500,
+        ));
+        static::assertSame('SET SESSION max_statement_time = 2.5', ConnectionPoolFactory::statementTimeoutSql(
+            'mariadb',
+            2500,
+        ));
+        static::assertNull(ConnectionPoolFactory::statementTimeoutSql('sqlite', 2500));
+        static::assertNull(ConnectionPoolFactory::statementTimeoutSql('pgsql', 0));
+    }
+
+    /** Chaque connexion neuve du pool reçoit le réglage de session (SQLite : aucun). */
+    public function testUneConnexionSqliteNeRecoitAucunReglage(): void
+    {
+        $pool = ConnectionPoolFactory::create(new ArrayConfig([
+            'waffle.database.driver' => 'sqlite',
+            'waffle.database.database' => ':memory:',
+        ]));
+
+        $lease = $pool->acquire();
+        try {
+            static::assertInstanceOf(PDO::class, $lease->pdo());
+        } finally {
+            $pool->release($lease);
+        }
+    }
+
+    /**
+     * S-A10-07 : le DSN PostgreSQL porte les délais réseau de libpq : les keepalives
+     * TCP détectent une connexion inactive dont le pair a disparu, `tcp_user_timeout`
+     * borne une requête envoyée qui ne reçoit plus aucun acquittement.
+     */
+    public function testLeDsnPgsqlPorteLesDelaisReseauDeLibpqParDefaut(): void
+    {
+        static::assertSame(
+            'pgsql:host=127.0.0.1;port=1;dbname=waffle_test;keepalives=1;keepalives_idle=5;'
+            . 'keepalives_interval=2;keepalives_count=3;tcp_user_timeout=5000',
+            ConnectionPoolFactory::dsn(self::pgsql([])),
+        );
+    }
+
+    public function testLesDelaisReseauSuiventLaConfiguration(): void
+    {
+        static::assertStringEndsWith(
+            ';keepalives=1;keepalives_idle=30;keepalives_interval=10;keepalives_count=6;tcp_user_timeout=12000',
+            ConnectionPoolFactory::dsn(self::pgsql([
+                'waffle.database.keepalives_idle' => '30',
+                'waffle.database.keepalives_interval' => '10',
+                'waffle.database.keepalives_count' => '6',
+                'waffle.database.tcp_user_timeout_ms' => '12000',
+            ])),
+        );
+        // 0 coupe tcp_user_timeout ; une valeur invalide retombe sur le défaut.
+        static::assertStringEndsWith(
+            ';keepalives=1;keepalives_idle=5;keepalives_interval=2;keepalives_count=3',
+            ConnectionPoolFactory::dsn(self::pgsql([
+                'waffle.database.tcp_user_timeout_ms' => '0',
+                'waffle.database.keepalives_idle' => 'zéro',
+                'waffle.database.keepalives_count' => '0',
+            ])),
+        );
+    }
+
+    /**
+     * libpq reconnaît chacun de ces mots-clés : une option inconnue échouerait sur
+     * « invalid connection option » avant toute tentative réseau. Ici, la tentative a
+     * lieu (le port 1 refuse la connexion), donc le DSN est accepté tel quel.
+     */
+    public function testLibpqAccepteLesMotsClesDesDelaisReseau(): void
+    {
+        try {
+            new PDO(ConnectionPoolFactory::dsn(self::pgsql([])), 'waffle', '', [PDO::ATTR_TIMEOUT => 1]);
+            static::fail('Le port 1 ne doit rien accepter.');
+        } catch (PDOException $e) {
+            static::assertStringNotContainsString('invalid connection option', $e->getMessage());
+        }
+    }
+
+    public function testSeulPgsqlRecoitLesDelaisDeLibpq(): void
+    {
+        static::assertSame('sqlite::memory:', ConnectionPoolFactory::dsn(new ArrayConfig([
+            'waffle.database.driver' => 'sqlite',
+            'waffle.database.database' => ':memory:',
+        ])));
+    }
+
+    /**
+     * Une base PostgreSQL injoignable (port 1), sans aucune écriture.
+     *
+     * @param array<string, string> $values
+     */
+    private static function pgsql(array $values): ArrayConfig
+    {
+        return new ArrayConfig([
+            'waffle.database.driver' => 'pgsql',
+            'waffle.database.host' => '127.0.0.1',
+            'waffle.database.port' => '1',
+            'waffle.database.database' => 'waffle_test',
+            ...$values,
+        ]);
     }
 }
