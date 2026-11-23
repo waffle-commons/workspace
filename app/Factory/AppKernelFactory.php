@@ -202,28 +202,9 @@ final class AppKernelFactory
         $processEnv = getenv();
         $envRegistry = array_merge(new DotEnv($root)->load(), $processEnv);
 
-        // 3. Instanciation de la Config concrète (paquet waffle-commons/config).
-        // FIX-01 (Beta6 audit) : une config malformée ne doit pas traverser le
-        // boot du kernel sans être rattrapée — l'ErrorHandlerMiddleware n'existe
-        // pas encore à ce stade du pipeline. On retente avec Failsafe::ENABLED
-        // (défauts minimaux sûrs) pour que le boot aboutisse et que l'app puisse
-        // au moins démarrer et journaliser le vrai problème, plutôt que le worker
-        // ne meure sur une exception non gérée.
-        try {
-            $config = new Config(configDir: $rootConfig, environment: $env, env: $envRegistry);
-        } catch (InvalidConfigurationException $e) {
-            new StreamLogger(
-                channel: LogChannel::CORE,
-            )->critical('Configuration failed to load; falling back to Failsafe defaults.', [
-                'exception' => $e->getMessage(),
-            ]);
-            $config = new Config(
-                configDir: $rootConfig,
-                environment: $env,
-                failsafe: Failsafe::ENABLED,
-                env: $envRegistry,
-            );
-        }
+        // 3. Instanciation de la Config concrète (paquet waffle-commons/config) :
+        //    repli Failsafe en dev et en test, refus du démarrage ailleurs (loadConfig()).
+        $config = self::loadConfig($env, $rootConfig, $envRegistry);
         // Exposée dans le conteneur pour l'injection dans les contrôleurs
         // (ex. AuthDemoController) via le résolveur d'arguments PSR-11.
         $container->set(ConfigInterface::class, $config);
@@ -654,6 +635,46 @@ final class AppKernelFactory
         $kernel->setEventDispatcher($eventDispatcher);
 
         return $kernel;
+    }
+
+    /**
+     * Charge la configuration de `$configDir` pour `$env`.
+     *
+     * FIX-01 (audit Beta6) : une config malformée ne traverse pas le boot sans être
+     * rattrapée (l'ErrorHandlerMiddleware n'existe pas encore à ce stade). Le problème
+     * est journalisé, puis :
+     * - en dev et en test, on retente avec Failsafe::ENABLED : l'application démarre
+     *   et dit ce qui ne va pas, plutôt qu'un worker mort ;
+     * - ailleurs, le démarrage est refusé (fail-closed). Failsafe::ENABLED écarte TOUTE
+     *   la configuration : hôtes de confiance, liste blanche CORS, niveau du
+     *   SecureContainer, secrets. Un worker de production servirait alors une
+     *   application dégradée sans que rien ne le signale à l'orchestrateur.
+     *
+     * @param array<array-key, string> $envRegistry
+     *
+     * @throws RuntimeException Hors dev et test, une configuration illisible.
+     */
+    public static function loadConfig(string $env, string $configDir, array $envRegistry): Config
+    {
+        try {
+            return new Config(configDir: $configDir, environment: $env, env: $envRegistry);
+        } catch (InvalidConfigurationException $e) {
+            new StreamLogger(channel: LogChannel::CORE)->critical('Configuration failed to load.', [
+                'exception' => $e->getMessage(),
+                'env' => $env,
+            ]);
+
+            if (SecretFactory::isProduction($env)) {
+                throw new RuntimeException(
+                    'Configuration invalide en production : le démarrage est refusé (fail-closed). Corrigez '
+                    . 'config/app.yaml : un repli sur les défauts désactiverait les hôtes de confiance, la liste '
+                    . 'blanche CORS et le niveau de sécurité du SecureContainer.',
+                    previous: $e,
+                );
+            }
+
+            return new Config(configDir: $configDir, environment: $env, failsafe: Failsafe::ENABLED, env: $envRegistry);
+        }
     }
 
     /**
