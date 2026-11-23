@@ -25,9 +25,6 @@ use Waffle\Commons\Auth\Middleware\AuthenticationMiddleware;
 use Waffle\Commons\Auth\SecurityContext;
 use Waffle\Commons\Auth\Uab\AuthBridgeSigner;
 use Waffle\Commons\Auth\Uab\AuthBridgeVerifier;
-use Waffle\Commons\Auth\WebAuthn\WebAuthnAuthenticator;
-use Waffle\Commons\Auth\WebAuthn\WebAuthnCeremony;
-use Waffle\Commons\Auth\WebAuthn\WebAuthnLibAdapter;
 use Waffle\Commons\Cache\Factory\CacheFactory;
 use Waffle\Commons\Config\Config;
 use Waffle\Commons\Config\DotEnv;
@@ -36,8 +33,6 @@ use Waffle\Commons\Container\Container;
 use Waffle\Commons\Contracts\Async\TaskRunnerInterface;
 use Waffle\Commons\Contracts\Auth\AuthenticationBridgeInterface;
 use Waffle\Commons\Contracts\Auth\SecurityContextInterface;
-use Waffle\Commons\Contracts\Auth\WebAuthn\CredentialRepositoryInterface;
-use Waffle\Commons\Contracts\Auth\WebAuthn\WebAuthnVerifierInterface;
 use Waffle\Commons\Contracts\Cache\CacheInterface;
 use Waffle\Commons\Contracts\Cache\Constant as CacheConstant;
 use Waffle\Commons\Contracts\Config\ConfigInterface;
@@ -107,8 +102,6 @@ use Waffle\Service\ReflectionService;
 use Workspace\Discovery\EventListenerDiscovery;
 use Workspace\Kernel;
 use Workspace\Security\DemoSubjectResolver;
-use Workspace\WebAuthn\InMemoryChallengeStore;
-use Workspace\WebAuthn\InMemoryCredentialRepository;
 
 /**
  * Code d'assemblage : monte les composants de l'application.
@@ -321,34 +314,24 @@ final class AppKernelFactory
             ]);
         }
 
-        // AXE 6 (AUTH-01) : schéma WebAuthn / passkeys. Le cœur cryptographique
-        // (web-auth/webauthn-lib) vit dans l'adaptateur ; les deux moitiés
-        // *stateful* (dépôt de credentials + store de défis) sont fournies par
-        // l'app et enregistrées comme services resettables (vidés à chaque boucle
-        // worker). L'authenticator entrant rejoint la liste du pont ; le bookend
-        // de cérémonie (WebAuthnCeremony) est exposé pour les contrôleurs de démo.
-        $rpId = $config->getString('waffle.auth.webauthn.relying_party_id') ?? 'localhost';
-        $rpName = $config->getString('waffle.auth.webauthn.relying_party_name') ?? 'Waffle Workspace';
-        /** @var list<string> $webAuthnOrigins */
-        $webAuthnOrigins = $config->getArray(key: 'waffle.auth.webauthn.allowed_origins') ?? ['https://localhost:8443'];
-        $webAuthnVerifier = new WebAuthnLibAdapter($rpId, $rpName, $webAuthnOrigins);
-        $container->set(WebAuthnVerifierInterface::class, $webAuthnVerifier);
+        // 3-ter. Cache PSR-16 (RFC-013), pool de connexions + migration runner (RFC-022).
+        //     Construits dès ici : le stockage partagé de WebAuthn (ci-dessous) et les
+        //     sondes de disponibilité (5w) en ont besoin.
+        $connectionPool = self::buildConnectionPool($config, $connectionTracker);
+        $rawCache = self::registerDataServices($container, $root, $config, $connectionPool, $connectionTracker);
 
-        $credentialRepository = new InMemoryCredentialRepository();
-        $container->set(CredentialRepositoryInterface::class, $credentialRepository);
-        $challengeStore = new InMemoryChallengeStore();
-        $container->set(InMemoryChallengeStore::class, $challengeStore);
-
-        $webAuthnCeremony = new WebAuthnCeremony($webAuthnVerifier, $credentialRepository);
-        $container->set(WebAuthnCeremony::class, $webAuthnCeremony);
-
-        // Le journal reçoit l'avertissement de l'authenticator : ce dépôt n'offre pas la
-        // comparaison atomique du compteur (SignCountCompareAndSetInterface).
-        $authenticators[] = new WebAuthnAuthenticator(
-            $webAuthnVerifier,
-            $challengeStore,
-            $credentialRepository,
+        // AXE 6 (AUTH-01) : schéma WebAuthn / passkeys (WebAuthnFactory). Les défis et
+        // les passkeys vivent dans un stockage partagé par les workers, jamais en
+        // mémoire : une cérémonie survit au reset de fin de requête (S-W1-03). Redis
+        // quand le cache l'est ; hors dev et test, un autre cache refuse le démarrage.
+        // Le journal reçoit l'avertissement de l'authenticator quand le dépôt n'offre
+        // pas la comparaison atomique du compteur (S-WA-03).
+        $authenticators[] = WebAuthnFactory::register(
+            $container,
+            $config,
+            $rawCache,
             new StreamLogger(channel: LogChannel::SECURITY),
+            $env,
         );
 
         $authBridge = new AuthenticationBridge($securityContext, $authenticators);
@@ -414,11 +397,6 @@ final class AppKernelFactory
         $metricStore = MetricsFactory::store();
         $metricsRegistry = MetricsFactory::registry($metricStore);
         $container->set(MetricsRegistryInterface::class, $metricsRegistry);
-
-        // 5u. Cache PSR-16 (RFC-013), pool de connexions + migration runner (RFC-022).
-        //     Construits dès ici : les sondes de disponibilité (5w) en ont besoin.
-        $connectionPool = self::buildConnectionPool($config, $connectionTracker);
-        $rawCache = self::registerDataServices($container, $root, $config, $connectionPool, $connectionTracker);
 
         // 5v. AXE 5 / OBS-02 : décorateur cache-hit-ratio (`waffle_cache_hits_total` /
         //     `_misses_total`). Réenregistré dans le conteneur : Router et tout

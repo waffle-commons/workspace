@@ -120,6 +120,14 @@ waffle:
       relying_party_name: 'Waffle Workspace'
       allowed_origins:
         - 'https://localhost:8443'
+      # Les défis (usage unique, 5 minutes) et les passkeys vivent dans un stockage
+      # partagé par tous les workers, jamais dans leur mémoire : une cérémonie
+      # commencée sur un worker se termine sur un autre. Avec `cache.adapter: redis`,
+      # c'est le Redis du cache (`cache.redis_dsn`), sous ce préfixe (précédé de
+      # `redis.namespace`). Un autre adaptateur de cache n'est admis qu'en dev et en
+      # test (sans lecture-effacement ni comparaison atomiques) : ailleurs, le
+      # démarrage est refusé.
+      redis_prefix: 'waffle:webauthn:'
   paths:
     controllers: 'app/Controller'
     services: 'app/Service'
