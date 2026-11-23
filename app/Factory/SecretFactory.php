@@ -319,8 +319,11 @@ final class SecretFactory
         return false;
     }
 
-    /** La règle de {@see KeyMaterial}, en français, sans jamais citer la valeur. */
-    private static function rule(int $minBytes): string
+    /**
+     * La règle de {@see KeyMaterial}, en français, sans jamais citer la valeur. Publique
+     * pour les autres secrets de l'application (METRICS_TOKEN, {@see MetricsFactory::token()}).
+     */
+    public static function rule(int $minBytes = KeyMaterial::MIN_BYTES): string
     {
         return sprintf(
             'au moins %d octets de matière de clé (une clé hexadécimale ou base64 est d\'abord décodée), '

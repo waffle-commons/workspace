@@ -25,8 +25,11 @@ waffle:
     # le reste du trafic. Ensuite SIGTERM, et le grace_period de Caddy draine l'en-cours.
     drain_marker: '/tmp/waffle-draining'
   # Accès à /waffle-metrics et au rapport détaillé de /readyz (S-A01-08) : le jeton
-  # porteur `token` (METRICS_TOKEN, 32 octets ou plus, sinon le démarrage est refusé)
-  # ou une adresse TCP exacte de `allowed_ips`. Rien par défaut : sans l'un ni l'autre,
+  # porteur `token` (METRICS_TOKEN, qui suit la règle des clés de la bibliothèque,
+  # S-A04-07 : au moins 32 octets de matière de clé une fois l'hexadécimal ou le
+  # base64 décodé, dont 10 octets distincts, sans séquence de 8 octets répétée ni
+  # « changeme » ; refusé, il arrête le démarrage en production, et il est ignoré avec
+  # un avertissement en dev et en test) ou une adresse TCP exacte de `allowed_ips`. Rien par défaut : sans l'un ni l'autre,
   # l'endpoint répond 404 à tous, boucle locale comprise (config/app_dev.yaml ouvre la
   # boucle locale en dev). Une requête qui porte un en-tête de transfert
   # (X-Forwarded-For…) n'est jamais admise par son adresse. Derrière un proxy qui n'en

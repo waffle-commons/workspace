@@ -381,6 +381,9 @@ final class AppKernelFactory
         //     (S-A01-08) : le jeton porteur ou une adresse de la liste, rien par défaut.
         $metricStore = MetricsFactory::store();
         $metricsRegistry = MetricsFactory::registry($metricStore);
+        // Le jeton METRICS_TOKEN suit la règle des clés (S-A04-07) : refusé, il arrête le
+        // démarrage en production ; hors production, il est ignoré, annoncé sur SECURITY.
+        $metricsAccess = MetricsFactory::access($config, $env, $secretLogger);
         $container->set(MetricsRegistryInterface::class, $metricsRegistry);
 
         // 5v. AXE 5 / OBS-02 : décorateur cache-hit-ratio (`waffle_cache_hits_total` /
@@ -391,7 +394,7 @@ final class AppKernelFactory
 
         // Le magasin APCu est exporté comme collecteur : `waffle_metrics_series_dropped_total`.
         $stack->add(middleware: MetricsFactory::middleware(
-            $config,
+            $metricsAccess,
             $metricsRegistry,
             $metricStore,
             $responseFactory,
@@ -423,7 +426,7 @@ final class AppKernelFactory
         //     sonde kubelet porte l'IP du pod en Host). Le rapport détaillé suit la règle
         //     d'accès de /waffle-metrics.
         $stack->add(middleware: MetricsFactory::probes(
-            $config,
+            $metricsAccess,
             HealthFactory::readinessProbe($config, $connectionPool, $rawCache, $metricsRegistry),
             $responseFactory,
             $streamFactory,

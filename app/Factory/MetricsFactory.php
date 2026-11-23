@@ -6,10 +6,15 @@ namespace Workspace\Factory;
 
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\StreamFactoryInterface;
+use Psr\Log\LoggerInterface;
+use RuntimeException;
 use Waffle\Commons\Contracts\Config\ConfigInterface;
+use Waffle\Commons\Contracts\Constant\Constant;
 use Waffle\Commons\Contracts\Telemetry\Metrics\MetricsCollectorInterface;
 use Waffle\Commons\Contracts\Telemetry\Metrics\MetricsRegistryInterface;
 use Waffle\Commons\Contracts\Telemetry\Metrics\NullMetricsRegistry;
+use Waffle\Commons\Log\Channel\LogChannel;
+use Waffle\Commons\Log\StreamLogger;
 use Waffle\Commons\Pipeline\Health\ReadinessProbe;
 use Waffle\Commons\Pipeline\Middleware\ProbeMiddleware;
 use Waffle\Commons\Telemetry\Collector\GcCollector;
@@ -19,6 +24,7 @@ use Waffle\Commons\Telemetry\Exporter\PrometheusExporter;
 use Waffle\Commons\Telemetry\Metric\ApcuMetricStore;
 use Waffle\Commons\Telemetry\Metric\MetricsRegistry;
 use Waffle\Commons\Telemetry\Middleware\MetricsMiddleware;
+use Waffle\Commons\Utils\Security\KeyMaterial;
 
 /**
  * Télémétrie de l'application (AXE 5 / OBS-02), sortie de l'AppKernelFactory pour
@@ -27,7 +33,8 @@ use Waffle\Commons\Telemetry\Middleware\MetricsMiddleware;
  * Compteurs en mémoire partagée APCu (jamais sur le tas worker), repli no-op sans
  * APCu. L'accès à `/waffle-metrics` et au rapport détaillé de `/readyz` suit une
  * seule règle, lue dans `waffle.telemetry.metrics.*` (S-A01-08) : le jeton porteur
- * `token` (32 octets ou plus, sinon le démarrage est refusé) ou une adresse TCP de
+ * `token` (METRICS_TOKEN, qui suit la règle des clés de la bibliothèque, voir
+ * {@see self::token()}) ou une adresse TCP de
  * `allowed_ips`. Rien par défaut : sans l'un ni l'autre, personne, boucle locale
  * comprise. Derrière un proxy qui n'ajoute aucun en-tête de transfert, chaque client
  * paraît venir du proxy : configurez alors le jeton et laissez la liste vide.
@@ -35,6 +42,9 @@ use Waffle\Commons\Telemetry\Middleware\MetricsMiddleware;
 final class MetricsFactory
 {
     private const string KEY = 'waffle.telemetry.metrics.';
+
+    /** La variable d'environnement de `token`, la seule que nomment les messages. */
+    private const string TOKEN_ENV_KEY = 'METRICS_TOKEN';
 
     /** Le magasin APCu, ou null sans APCu. */
     public static function store(): ?ApcuMetricStore
@@ -68,12 +78,50 @@ final class MetricsFactory
         return $collectors;
     }
 
-    /** Le jeton porteur de `token` ; vide vaut absent. */
-    public static function token(ConfigInterface $config): ?string
-    {
+    /**
+     * Le jeton porteur de `token` ; vide vaut absent, et n'ouvre aucun accès par jeton.
+     *
+     * Un jeton renseigné suit la règle de la bibliothèque (S-A04-07,
+     * {@see KeyMaterial::isStrong()}), celle des autres secrets de l'application. En
+     * production (tout environnement autre que `dev` et `test`), un jeton refusé arrête
+     * le démarrage, par un message qui nomme METRICS_TOKEN, jamais la valeur. Hors
+     * production, il est ignoré avec un avertissement : aucun accès par jeton.
+     *
+     * @param LoggerInterface|null $logger Reçoit l'avertissement hors production
+     *                                     (canal SECURITY par défaut).
+     *
+     * @throws RuntimeException En production, un jeton que la règle refuse.
+     */
+    public static function token(
+        ConfigInterface $config,
+        string $env = Constant::ENV_PROD,
+        ?LoggerInterface $logger = null,
+    ): ?string {
         $token = $config->getString(self::KEY . 'token') ?? '';
+        if ($token === '') {
+            return null;
+        }
 
-        return $token !== '' ? $token : null;
+        if (KeyMaterial::isStrong($token)) {
+            return $token;
+        }
+
+        if (SecretFactory::isProduction($env)) {
+            throw new RuntimeException(sprintf(
+                '%s est trop faible pour la production : il faut %s. Générez-le au hasard : openssl rand -hex 32.',
+                self::TOKEN_ENV_KEY,
+                SecretFactory::rule(),
+            ));
+        }
+
+        ($logger ?? new StreamLogger(channel: LogChannel::SECURITY))->warning(sprintf(
+            '%s est ignoré hors production : il faut %s. Il n\'ouvre donc aucun accès par jeton ; '
+            . 'générez-le au hasard : openssl rand -hex 32.',
+            self::TOKEN_ENV_KEY,
+            SecretFactory::rule(),
+        ));
+
+        return null;
     }
 
     /**
@@ -96,9 +144,26 @@ final class MetricsFactory
         return $addresses;
     }
 
+    /**
+     * La règle d'accès, résolue une seule fois au démarrage : `/waffle-metrics` et
+     * `/readyz` la partagent, et l'avertissement d'un jeton ignoré ne paraît qu'une fois.
+     *
+     * @param LoggerInterface|null $logger Reçoit l'avertissement hors production
+     *                                     (canal SECURITY par défaut).
+     *
+     * @throws RuntimeException En production, un jeton que la règle refuse.
+     */
+    public static function access(
+        ConfigInterface $config,
+        string $env = Constant::ENV_PROD,
+        ?LoggerInterface $logger = null,
+    ): MetricsAccess {
+        return new MetricsAccess(self::token($config, $env, $logger), self::allowedIps($config));
+    }
+
     /** `/waffle-metrics`, fail-closed (404 hors de la règle d'accès). */
     public static function middleware(
-        ConfigInterface $config,
+        MetricsAccess $access,
         MetricsRegistryInterface $registry,
         ?ApcuMetricStore $store,
         ResponseFactoryInterface $responseFactory,
@@ -108,24 +173,18 @@ final class MetricsFactory
             new PrometheusExporter(self::collectors($registry, $store)),
             $responseFactory,
             $streamFactory,
-            self::token($config),
-            self::allowedIps($config),
+            $access->token,
+            $access->allowedIps,
         );
     }
 
     /** `/healthz` et `/readyz` ; le rapport détaillé suit la règle d'accès de `/waffle-metrics`. */
     public static function probes(
-        ConfigInterface $config,
+        MetricsAccess $access,
         ReadinessProbe $readiness,
         ResponseFactoryInterface $responseFactory,
         StreamFactoryInterface $streamFactory,
     ): ProbeMiddleware {
-        return new ProbeMiddleware(
-            $readiness,
-            $responseFactory,
-            $streamFactory,
-            self::token($config),
-            self::allowedIps($config),
-        );
+        return new ProbeMiddleware($readiness, $responseFactory, $streamFactory, $access->token, $access->allowedIps);
     }
 }
