@@ -264,6 +264,9 @@ final class AppKernelFactory
         // rien lui-même : chaque usage reçoit sa clé dérivée, celle que dérive aussi le
         // skeleton de la même racine (S-A04-03, SecretFactory::authKeys()).
         $authKeys = SecretFactory::authKeys($config, $env, $secretLogger);
+        // Le même jeu de clés sert au contrôleur de démonstration, par injection : résolu
+        // une fois au démarrage, jamais tiré à nouveau à chaque requête (S-A04-03).
+        $container->set(AuthKeys::class, $authKeys);
 
         // Porteur d'identité à portée requête — SEUL service mutable du pont.
         // Enregistré dans le conteneur : ResettableInterface ⇒ vidé à chaque

@@ -6,18 +6,17 @@ namespace Workspace\Controller;
 
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
-use Psr\Log\NullLogger;
 use Waffle\Commons\Auth\Exception\AuthenticationException;
 use Waffle\Commons\Contracts\Auth\Constant as AuthConstant;
 use Waffle\Commons\Contracts\Auth\UserIdentityInterface;
 use Waffle\Commons\Contracts\Config\ConfigInterface;
-use Waffle\Commons\Contracts\Constant\Constant;
 use Waffle\Commons\Contracts\Routing\Attribute\Route;
 use Waffle\Commons\Contracts\Routing\Constant as Routing;
 use Waffle\Commons\Contracts\Routing\Exception\RouteNotFoundException;
 use Waffle\Commons\Contracts\Security\Attribute\PublicAccess;
 use Waffle\Core\BaseController;
 use Waffle\Exception\RenderingException;
+use Workspace\Factory\AuthKeys;
 use Workspace\Factory\SecretFactory;
 
 /**
@@ -37,6 +36,9 @@ final class AuthDemoController extends BaseController
 {
     /**
      * Émet un JWT HS256 de démonstration, signé avec la clé JWT dérivée du secret du pont.
+     * `$authKeys` sont les clés du kernel, résolues une fois au démarrage et injectées :
+     * celles que vérifie le pont, y compris quand le secret, absent en dev, est tiré au
+     * hasard (S-A04-03).
      *
      * Usage :
      *   TOKEN=$(curl -sk -X POST https://localhost:8443/auth/demo-token | jq -r .token)
@@ -57,7 +59,7 @@ final class AuthDemoController extends BaseController
     // simplement cette route au profit de son IdP.
     #[Route(path: 'auth/demo-token', methods: [Routing::METHOD_POST], name: 'token')]
     #[PublicAccess]
-    public function demoToken(ConfigInterface $config): ResponseInterface
+    public function demoToken(ConfigInterface $config, AuthKeys $authKeys): ResponseInterface
     {
         // Fail-closed : hors `dev` et `test`, cette route n'existe pas. Un
         // environnement absent ou inconnu compte comme la production
@@ -68,9 +70,8 @@ final class AuthDemoController extends BaseController
         }
 
         // S-A04-03 : la clé JWT dérivée du secret du pont, celle que vérifie le kernel ;
-        // jamais le secret lui-même, qui ne signe rien. Le kernel a déjà jugé les
-        // secrets au démarrage : ses avertissements ne se répètent pas ici.
-        $secret = SecretFactory::authKeys($config, Constant::ENV_DEV, new NullLogger())->jwt;
+        // jamais le secret lui-même, qui ne signe rien, ni une clé tirée à chaque requête.
+        $secret = $authKeys->jwt;
         $now = time();
 
         $claims = [
