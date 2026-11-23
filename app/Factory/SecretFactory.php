@@ -23,7 +23,9 @@ use Waffle\Commons\Utils\Security\KeyMaterial;
  * secret du pont d'authentification reste explicite : il est partagé avec d'autres
  * services (la passerelle signe, les backends vérifient ; ici, le monolithe hérité
  * reçoit la même valeur), il ne peut donc pas dériver d'un secret propre à cette
- * application.
+ * application. Il est en revanche la racine des clés du pont, une par usage
+ * ({@see self::authKeys()}, S-A04-03) : jamais il ne signe lui-même une assertion
+ * ou un JWT.
  *
  * Chaque valeur vient de sa clé de configuration (interpolée depuis
  * l'environnement) ou, à défaut, de l'environnement du processus ; une valeur vide
@@ -48,6 +50,37 @@ final class SecretFactory
      * lui-même. Changer la version renouvelle la clé et invalide les jetons en cours.
      */
     public const string CSRF_KEY_INFO = 'waffle-commons/csrf/v1';
+
+    /**
+     * S-A04-03 : contextes HKDF des clés du pont, dérivées de WAFFLE_AUTH_SECRET. Un
+     * contexte par usage : changer une version renouvelle la clé de cet usage seul.
+     * Ce sont ceux du skeleton, à l'octet près : les deux applications qui reçoivent
+     * la même racine dérivent les mêmes clés.
+     */
+    public const string AUTH_ASSERTION_KEY_INFO = 'waffle-commons/auth/assertion/v1';
+
+    public const string AUTH_JWT_KEY_INFO = 'waffle-commons/auth/jwt-hs256/v1';
+
+    public const string AUTH_OAUTH_TRANSACTION_KEY_INFO = 'waffle-commons/auth/oauth-transaction/v1';
+
+    /**
+     * S-A04-03 : les secrets explicites propres à un usage, qui l'emportent sur la
+     * dérivation de cet usage seul : contexte => [clé de configuration, variable d'environnement].
+     */
+    private const array AUTH_PURPOSE_OVERRIDES = [
+        self::AUTH_ASSERTION_KEY_INFO => ['waffle.auth.assertion_secret', self::AUTH_ASSERTION_SECRET_ENV_KEY],
+        self::AUTH_JWT_KEY_INFO => ['waffle.auth.jwt.secret', self::AUTH_JWT_SECRET_ENV_KEY],
+        self::AUTH_OAUTH_TRANSACTION_KEY_INFO => [
+            'waffle.auth.oauth.transaction_secret',
+            self::AUTH_OAUTH_SECRET_ENV_KEY,
+        ],
+    ];
+
+    private const string AUTH_ASSERTION_SECRET_ENV_KEY = 'WAFFLE_AUTH_ASSERTION_SECRET';
+
+    private const string AUTH_JWT_SECRET_ENV_KEY = 'WAFFLE_AUTH_JWT_SECRET';
+
+    private const string AUTH_OAUTH_SECRET_ENV_KEY = 'WAFFLE_AUTH_OAUTH_SECRET';
 
     /**
      * Les seuls environnements de développement : tout autre nom (`prod`, `staging`,
@@ -130,6 +163,116 @@ final class SecretFactory
 
         // Hors production : les assertions émises ne sont vérifiables que par ce processus.
         return random_bytes(AuthConstant::MIN_SECRET_BYTES);
+    }
+
+    /**
+     * S-A04-03 : les clés du pont, une par usage. Chacune vaut le secret explicite de son
+     * usage quand il est renseigné et que la règle l'accepte, sinon 32 octets de
+     * HKDF-SHA256 sur le secret du pont ({@see self::auth()}, résolu une seule fois) sous
+     * le contexte de cet usage, comme le skeleton.
+     *
+     * Un secret explicite suit la règle du secret du pont : en production, refusé, il
+     * arrête le démarrage ; hors production, il cède la place à la dérivation, et
+     * `$logger` le signale. Deux usages qui reçoivent la même clé, ou un usage dont la
+     * clé est la racine, refusent le démarrage en production ; hors production, le
+     * journal l'annonce et les clés sont gardées.
+     *
+     * @param LoggerInterface|null $logger Reçoit les avertissements hors production
+     *                                     (canal SECURITY par défaut).
+     *
+     * @throws RuntimeException En production, un secret refusé ou des clés confondues.
+     */
+    public static function authKeys(ConfigInterface $config, string $env, ?LoggerInterface $logger = null): AuthKeys
+    {
+        $root = self::auth($config, $env, $logger);
+        $isProd = self::isProduction($env);
+        $key = static fn(string $info): string => (
+            self::purposeSecret($config, $info, $isProd, $logger) ?? hash_hkdf(
+                'sha256',
+                $root,
+                AuthConstant::MIN_SECRET_BYTES,
+                $info,
+            )
+        );
+
+        $keys = new AuthKeys(
+            assertion: $key(self::AUTH_ASSERTION_KEY_INFO),
+            jwt: $key(self::AUTH_JWT_KEY_INFO),
+            oauthTransaction: $key(self::AUTH_OAUTH_TRANSACTION_KEY_INFO),
+        );
+        self::refuseCollapsedKeys($root, $keys, $isProd, $logger);
+
+        return $keys;
+    }
+
+    /**
+     * Le secret explicite de l'usage `$info`, ou null pour dériver.
+     *
+     * @return non-empty-string|null
+     *
+     * @throws RuntimeException En production, un secret que la règle refuse.
+     */
+    private static function purposeSecret(
+        ConfigInterface $config,
+        string $info,
+        bool $isProd,
+        ?LoggerInterface $logger,
+    ): ?string {
+        [$configKey, $envKey] = self::AUTH_PURPOSE_OVERRIDES[$info] ?? ['', ''];
+        $candidate = self::read($config, $configKey, $envKey);
+
+        return self::accepts($candidate, $envKey, AuthConstant::MIN_SECRET_BYTES, $isProd, $logger) ? $candidate : null;
+    }
+
+    /**
+     * Chaque usage veut sa propre clé : deux clés égales, ou une clé égale à la racine,
+     * annulent la séparation (S-A04-03). La comparaison est à temps constant ; le
+     * message nomme les variables, jamais les valeurs.
+     *
+     * @throws RuntimeException En production, des clés confondues.
+     */
+    private static function refuseCollapsedKeys(
+        #[\SensitiveParameter]
+        string $root,
+        AuthKeys $keys,
+        bool $isProd,
+        ?LoggerInterface $logger,
+    ): void {
+        $named = [
+            AuthConstant::SECRET_ENV_KEY => $root,
+            self::AUTH_ASSERTION_SECRET_ENV_KEY => $keys->assertion,
+            self::AUTH_JWT_SECRET_ENV_KEY => $keys->jwt,
+            self::AUTH_OAUTH_SECRET_ENV_KEY => $keys->oauthTransaction,
+        ];
+        $names = array_keys($named);
+        $pairs = [];
+        foreach ($names as $index => $left) {
+            foreach (array_slice($names, $index + 1) as $right) {
+                if (!hash_equals($named[$left], $named[$right])) {
+                    continue;
+                }
+
+                $pairs[] = sprintf('%s et %s', $left, $right);
+            }
+        }
+
+        if ($pairs === []) {
+            return;
+        }
+
+        $message = sprintf(
+            '%s donnent la même clé : clés du pont confondues (S-A04-03), chaque usage veut la sienne. '
+            . 'Videz le secret propre à l\'usage pour que sa clé dérive de %s, ou générez-en un autre : '
+            . 'openssl rand -hex 32.',
+            implode(' ; ', $pairs),
+            AuthConstant::SECRET_ENV_KEY,
+        );
+        if ($isProd) {
+            throw new RuntimeException('Démarrage refusé en production : ' . $message);
+        }
+
+        ($logger ?? new StreamLogger(channel: LogChannel::SECURITY))->warning($message
+        . ' Hors production, les clés sont gardées.');
     }
 
     /**

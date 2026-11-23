@@ -36,6 +36,9 @@ final class EnvExampleTest extends TestCase
         yield 'APP_SECRET' => ['APP_SECRET'];
         yield 'WAFFLE_CSRF_SECRET' => ['WAFFLE_CSRF_SECRET'];
         yield 'WAFFLE_AUTH_SECRET' => ['WAFFLE_AUTH_SECRET'];
+        yield 'WAFFLE_AUTH_ASSERTION_SECRET' => ['WAFFLE_AUTH_ASSERTION_SECRET'];
+        yield 'WAFFLE_AUTH_JWT_SECRET' => ['WAFFLE_AUTH_JWT_SECRET'];
+        yield 'WAFFLE_AUTH_OAUTH_SECRET' => ['WAFFLE_AUTH_OAUTH_SECRET'];
         yield 'WAFFLE_DEMO_API_KEY' => ['WAFFLE_DEMO_API_KEY'];
         yield 'METRICS_TOKEN' => ['METRICS_TOKEN'];
     }

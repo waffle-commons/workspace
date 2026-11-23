@@ -6,15 +6,18 @@ namespace Workspace\Controller;
 
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Psr\Log\NullLogger;
 use Waffle\Commons\Auth\Exception\AuthenticationException;
 use Waffle\Commons\Contracts\Auth\Constant as AuthConstant;
 use Waffle\Commons\Contracts\Auth\UserIdentityInterface;
 use Waffle\Commons\Contracts\Config\ConfigInterface;
+use Waffle\Commons\Contracts\Constant\Constant;
 use Waffle\Commons\Contracts\Routing\Attribute\Route;
 use Waffle\Commons\Contracts\Routing\Constant as Routing;
 use Waffle\Commons\Contracts\Security\Attribute\PublicAccess;
 use Waffle\Core\BaseController;
 use Waffle\Exception\RenderingException;
+use Workspace\Factory\SecretFactory;
 
 /**
  * Démonstration du Pont d'Authentification Universel (RFC-021).
@@ -32,7 +35,7 @@ use Waffle\Exception\RenderingException;
 final class AuthDemoController extends BaseController
 {
     /**
-     * Émet un JWT HS256 de démonstration, signé avec le secret du pont.
+     * Émet un JWT HS256 de démonstration, signé avec la clé JWT dérivée du secret du pont.
      *
      * Usage :
      *   TOKEN=$(curl -sk -X POST https://localhost:8443/auth/demo-token | jq -r .token)
@@ -48,7 +51,10 @@ final class AuthDemoController extends BaseController
     #[PublicAccess]
     public function demoToken(ConfigInterface $config): ResponseInterface
     {
-        $secret = (string) $config->getString('waffle.auth.secret');
+        // S-A04-03 : la clé JWT dérivée du secret du pont, celle que vérifie le kernel ;
+        // jamais le secret lui-même, qui ne signe rien. Le kernel a déjà jugé les
+        // secrets au démarrage : ses avertissements ne se répètent pas ici.
+        $secret = SecretFactory::authKeys($config, Constant::ENV_DEV, new NullLogger())->jwt;
         $now = time();
 
         $claims = [

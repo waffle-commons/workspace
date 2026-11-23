@@ -35,9 +35,9 @@ declare(strict_types=1);
  * compactes usr/eml/rol/ten/iat/exp/iph. Toute violation lève une exception ;
  * l'appelant la transforme en HTTP 403 (fail-closed, jamais de repli anonyme).
  *
- * @return array<string, mixed> Les revendications vérifiées.
+ * @return array<string, int|string|list<string>|null> Les revendications vérifiées.
  */
-function verifierAssertion(string $enTete, string $ipClient, string $secret): array
+function verifier_assertion(string $enTete, string $ipClient, #[\SensitiveParameter] string $secret): array
 {
     // 1. Découpage structurel « payload.signature ».
     $parties = explode('.', $enTete);
@@ -54,8 +54,16 @@ function verifierAssertion(string $enTete, string $ipClient, string $secret): ar
     }
 
     // 3. Décodage base64url strict puis JSON.
-    $json = base64_decode(strtr($payloadEncode, '-_', '+/') . str_repeat('=', (4 - (strlen($payloadEncode) % 4)) % 4), true);
-    $revendications = is_string($json) ? json_decode($json, true) : null;
+    $json = base64_decode(
+        strtr($payloadEncode, '-_', '+/') . str_repeat('=', (4 - (strlen($payloadEncode) % 4)) % 4),
+        true,
+    );
+    if (!is_string($json)) {
+        throw new RuntimeException('Payload d\'assertion illisible.');
+    }
+    // Le schéma des sept revendications compactes : chaque valeur est contrôlée ci-dessous.
+    /** @var array<string, int|string|list<string>|null>|null $revendications */
+    $revendications = json_decode($json, true);
     if (!is_array($revendications)) {
         throw new RuntimeException('Payload d\'assertion illisible.');
     }
@@ -77,7 +85,8 @@ function verifierAssertion(string $enTete, string $ipClient, string $secret): ar
     return $revendications;
 }
 
-$path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+$chemin = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+$path = is_string($chemin) ? $chemin : '/';
 
 header('Content-Type: application/json');
 header('X-Backend: legacy-monolith');
@@ -88,23 +97,32 @@ header('X-Backend: legacy-monolith');
 $identiteAssertee = null;
 $assertion = $_SERVER['HTTP_X_WFL_ASSERT_USER'] ?? '';
 if ($assertion !== '') {
-    $secret = getenv('WAFFLE_AUTH_SECRET') ?: '';
+    $racine = getenv('WAFFLE_AUTH_SECRET');
+    $racine = is_string($racine) ? $racine : '';
     // Fail-closed : sans secret partagé, impossible de vérifier ⇒ on refuse.
-    if (strlen($secret) < 32) {
+    if (strlen($racine) < 32) {
         http_response_code(500);
         echo json_encode(['error' => 'WAFFLE_AUTH_SECRET manquant côté monolithe (fail-closed).'], JSON_THROW_ON_ERROR);
 
         return;
     }
 
+    // S-A04-03 : la racine ne signe rien. La clé d'assertion est
+    // WAFFLE_AUTH_ASSERTION_SECRET s'il est renseigné, sinon 32 octets de
+    // HKDF-SHA256 sous le contexte de l'assertion, comme la passerelle.
+    $explicite = getenv('WAFFLE_AUTH_ASSERTION_SECRET');
+    $secret = is_string($explicite) && $explicite !== ''
+        ? $explicite
+        : hash_hkdf('sha256', $racine, 32, 'waffle-commons/auth/assertion/v1');
+
     // L'IP « client » vue par le monolithe est celle transmise par la passerelle
     // (X-Forwarded-For). Elle est de confiance ICI uniquement parce que le
     // hachage signé `iph` doit y correspondre : un X-Forwarded-For falsifié
     // ferait échouer la liaison IP.
-    $ipClient = $_SERVER['HTTP_X_FORWARDED_FOR'] ?? ($_SERVER['REMOTE_ADDR'] ?? '');
+    $ipClient = $_SERVER['HTTP_X_FORWARDED_FOR'] ?? $_SERVER['REMOTE_ADDR'] ?? '';
 
     try {
-        $identiteAssertee = verifierAssertion($assertion, $ipClient, $secret);
+        $identiteAssertee = verifier_assertion($assertion, $ipClient, $secret);
     } catch (RuntimeException $e) {
         // « Session virtuelle » refusée : 403 immédiat, aucun repli anonyme.
         http_response_code(403);
@@ -136,22 +154,27 @@ if ($path === '/api/legacy-heavy') {
     header('X-Latency-Ms: 500');
     http_response_code(200);
 
-    echo json_encode([
-        'source' => 'legacy-monolith',
-        'message' => 'Cette réponse a été délibérément lente et lourde en mémoire.',
-        'latency_ms' => 500,
-        'memory_peak_bytes' => $peakBytes,
-        'memory_peak_mib' => round($peakBytes / (1024 * 1024), 1),
-        'served_by' => 'php-built-in-server (blocking)',
-        // « Session virtuelle » RFC-021 : l'identité assertée par la passerelle,
-        // sans aucune ré-authentification côté monolithe.
-        'asserted_user' => $identiteAssertee === null ? null : [
-            'usr' => $identiteAssertee['usr'] ?? null,
-            'eml' => $identiteAssertee['eml'] ?? null,
-            'rol' => $identiteAssertee['rol'] ?? [],
-            'ten' => $identiteAssertee['ten'] ?? null,
+    echo json_encode(
+        [
+            'source' => 'legacy-monolith',
+            'message' => 'Cette réponse a été délibérément lente et lourde en mémoire.',
+            'latency_ms' => 500,
+            'memory_peak_bytes' => $peakBytes,
+            'memory_peak_mib' => round($peakBytes / (1024 * 1024), 1),
+            'served_by' => 'php-built-in-server (blocking)',
+            // « Session virtuelle » RFC-021 : l'identité assertée par la passerelle,
+            // sans aucune ré-authentification côté monolithe.
+            'asserted_user' => $identiteAssertee === null
+                ? null
+                : [
+                    'usr' => $identiteAssertee['usr'] ?? null,
+                    'eml' => $identiteAssertee['eml'] ?? null,
+                    'rol' => $identiteAssertee['rol'] ?? [],
+                    'ten' => $identiteAssertee['ten'] ?? null,
+                ],
         ],
-    ], JSON_THROW_ON_ERROR);
+        JSON_THROW_ON_ERROR,
+    );
 
     // On garde le ballast jusqu'après la capture du pic pour déjouer le GC précoce.
     unset($ballast);

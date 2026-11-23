@@ -130,9 +130,12 @@ services:
     command: ["php", "-S", "0.0.0.0:80", "/app/router.php"]
     environment:
       # Pont d'Authentification Universel (RFC-021 §4.3) : le monolithe reçoit
-      # la MÊME valeur de secret que la passerelle pour vérifier la signature
-      # HMAC des assertions X-Wfl-Assert-User (interpolée depuis ./.env).
+      # la MÊME valeur de secret que la passerelle, et en dérive la même clé
+      # d'assertion (S-A04-03) pour vérifier la signature HMAC des assertions
+      # X-Wfl-Assert-User (interpolée depuis ./.env). Un secret d'assertion
+      # explicite, s'il est renseigné, l'emporte des deux côtés.
       WAFFLE_AUTH_SECRET: "${WAFFLE_AUTH_SECRET:-}"
+      WAFFLE_AUTH_ASSERTION_SECRET: "${WAFFLE_AUTH_ASSERTION_SECRET:-}"
     volumes:
       - ./docker/legacy/public:/app:ro
     ports:

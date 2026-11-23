@@ -260,8 +260,10 @@ final class AppKernelFactory
 
         // 3-bis. Pont d'Authentification Universel (RFC-021, paquet waffle-commons/auth).
         // Secret partagé fail-closed : absent ou < 32 octets ⇒ avortement du boot
-        // en production (MissingAuthSecretException dans les constructeurs).
-        $authSecret = SecretFactory::auth($config, $env, $secretLogger);
+        // en production (MissingAuthSecretException dans les constructeurs). Il ne signe
+        // rien lui-même : chaque usage reçoit sa clé dérivée, celle que dérive aussi le
+        // skeleton de la même racine (S-A04-03, SecretFactory::authKeys()).
+        $authKeys = SecretFactory::authKeys($config, $env, $secretLogger);
 
         // Porteur d'identité à portée requête — SEUL service mutable du pont.
         // Enregistré dans le conteneur : ResettableInterface ⇒ vidé à chaque
@@ -270,8 +272,8 @@ final class AppKernelFactory
         $container->set(SecurityContextInterface::class, $securityContext);
 
         // Signataire / vérificateur d'assertions (HMAC-SHA256, X-Wfl-Assert-User).
-        $assertionSigner = new AuthBridgeSigner($authSecret);
-        $assertionVerifier = new AuthBridgeVerifier($authSecret);
+        $assertionSigner = new AuthBridgeSigner($authKeys->assertion);
+        $assertionVerifier = new AuthBridgeVerifier($authKeys->assertion);
 
         // Validateur JWT HS256 de la démo (allow-list stricte, iss/aud épinglés).
         $jwtValidator = new JwtValidator(
@@ -280,7 +282,7 @@ final class AppKernelFactory
                 issuer: $config->getString('waffle.auth.jwt.issuer') ?? 'https://waffle-dev.local',
                 audience: $config->getString('waffle.auth.jwt.audience') ?? 'waffle-workspace',
             ),
-            keys: new StaticKeyResolver(['HS256' => $authSecret]),
+            keys: new StaticKeyResolver(['HS256' => $authKeys->jwt]),
         );
 
         // Schémas entrants, par ordre de priorité : assertion de passerelle,
