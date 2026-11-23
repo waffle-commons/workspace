@@ -14,6 +14,7 @@ use Waffle\Commons\Contracts\Config\ConfigInterface;
 use Waffle\Commons\Contracts\Constant\Constant;
 use Waffle\Commons\Contracts\Routing\Attribute\Route;
 use Waffle\Commons\Contracts\Routing\Constant as Routing;
+use Waffle\Commons\Contracts\Routing\Exception\RouteNotFoundException;
 use Waffle\Commons\Contracts\Security\Attribute\PublicAccess;
 use Waffle\Core\BaseController;
 use Waffle\Exception\RenderingException;
@@ -46,11 +47,26 @@ final class AuthDemoController extends BaseController
      * n'existe que pour rendre la démo autoporteuse, sans IdP externe.
      *
      * @throws RenderingException
+     * @throws RouteNotFoundException Hors `dev` et `test` : la route n'existe pas (404).
      */
+    // `#[PublicAccess]` est indispensable — c'est l'action qui délivre le jeton,
+    // elle ne peut donc pas en exiger un. Mais elle SIGNE avec la clé JWT que
+    // vérifie le kernel : laissée joignable en production, elle serait une
+    // fabrique de jetons anonyme. Elle est donc refusée hors développement
+    // (voir le garde ci-dessous), et une vraie application supprime purement et
+    // simplement cette route au profit de son IdP.
     #[Route(path: 'auth/demo-token', methods: [Routing::METHOD_POST], name: 'token')]
     #[PublicAccess]
     public function demoToken(ConfigInterface $config): ResponseInterface
     {
+        // Fail-closed : hors `dev` et `test`, cette route n'existe pas. Un
+        // environnement absent ou inconnu compte comme la production
+        // (SecretFactory::isProduction()). Le 404 (plutôt qu'un 403) évite de
+        // révéler qu'un émetteur de jetons est présent dans le binaire déployé.
+        if (SecretFactory::isProduction($config->getString('waffle.env') ?? '')) {
+            throw new RouteNotFoundException('No route found for "POST /auth/demo-token".');
+        }
+
         // S-A04-03 : la clé JWT dérivée du secret du pont, celle que vérifie le kernel ;
         // jamais le secret lui-même, qui ne signe rien. Le kernel a déjà jugé les
         // secrets au démarrage : ses avertissements ne se répètent pas ici.
