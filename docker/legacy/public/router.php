@@ -100,6 +100,17 @@ if ($assertion !== '') {
     $racine = getenv('WAFFLE_AUTH_SECRET');
     $racine = is_string($racine) ? $racine : '';
     // Fail-closed : sans secret partagé, impossible de vérifier ⇒ on refuse.
+    //
+    // S-A04-07 : ce plancher de 32 octets reste ici volontairement plus simple que
+    // la règle de la bibliothèque (Waffle\Commons\Utils\Security\KeyMaterial::isStrong()).
+    // Ce script est autonome : le service `legacy-backend` tourne sur l'image
+    // php:8.5-cli nue et ne monte que docker/legacy/public, sans vendor/ ni
+    // autoloader Composer. Il ne peut donc pas charger KeyMaterial, et il imite un
+    // monolithe tiers qui n'installe pas Waffle. La règle complète est appliquée en
+    // amont, par la passerelle (SecretFactory) : en production, un
+    // WAFFLE_AUTH_SECRET faible refuse son démarrage ; hors production, il est
+    // ignoré au profit d'une racine tirée au hasard, et les assertions qu'elle signe
+    // échouent alors ici (403). Ce plancher n'est qu'une défense en profondeur.
     if (strlen($racine) < 32) {
         http_response_code(500);
         echo json_encode(['error' => 'WAFFLE_AUTH_SECRET manquant côté monolithe (fail-closed).'], JSON_THROW_ON_ERROR);
