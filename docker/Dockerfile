@@ -2,13 +2,13 @@
 # Waffle Framework - FrankenPHP Development Dockerfile
 # This builds a modern, all-in-one server environment using FrankenPHP.
 #
-ARG FRANKEN_VERSION='1.13.2'
+ARG FRANKEN_VERSION='1.13.6'
 ARG PHP_VERSION='8'
 ARG OS='trixie'
 # Digest de l'image de base : une étiquette bouge, un digest non (build reproductible et hors ligne).
 # À changer AVEC FRANKEN_VERSION : Docker résout `étiquette@digest` par le seul digest, donc un digest
 # oublié construit l'ancienne image. `wfl images:pin --verify --pull` le signale, `--write` le réécrit.
-ARG FRANKEN_DIGEST='@sha256:8a7a935deb33959200628497b8201423c8b777d513a62ac1b69a91c624afdb3d'
+ARG FRANKEN_DIGEST='@sha256:16459935c294791b28d6895cc4b155b99c0bdbb61c7cacc63ac96785db12ca57'
 ARG USER=workspace
 # uid/gid de l'utilisateur de l'image. Le monorepo arrive en bind mount : sous Linux, l'utilisateur
 # du conteneur doit avoir l'uid du propriétaire du clone, sinon il ne peut pas écrire dans
@@ -19,7 +19,7 @@ ARG WAFFLE_GID=1000
 ARG APP_ENV='development'
 
 # --- 1. Builder Stage (Composer Dependencies) ---
-FROM composer:2.10.3@sha256:da624c2c705d54e2f5a9bb77a5dc6c7d091711433ebefd7035672e84c2010fee AS composer_dependencies
+FROM composer:2.11.2@sha256:919efe8e62179c71dfd31fad035fd671fe7454211c6b2aa30a10af0ab4acedba AS composer_dependencies
 
 FROM dunglas/frankenphp:${FRANKEN_VERSION}-php${PHP_VERSION}-${OS}${FRANKEN_DIGEST} AS frankenphp_builder
 

@@ -7,6 +7,7 @@ namespace WorkspaceTests\Factory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Waffle\Commons\Config\Exception\InvalidConfigurationException;
 use Waffle\Commons\Contracts\Core\KernelInterface;
 use Workspace\Factory\AppKernelFactory;
 
@@ -43,9 +44,18 @@ final class AppKernelFactoryTest extends TestCase
     public function testProdWithDebugTrueThrowsFailClosed(): void
     {
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('APP_ENV=prod avec APP_DEBUG=true');
+        $this->expectExceptionMessage('APP_DEBUG=true n\'est admis qu\'avec APP_ENV=dev ou test');
 
         AppKernelFactory::create(env: 'prod', debug: true);
+    }
+
+    /** S-A02-02 : tout environnement autre que dev et test reçoit les garde-fous de la production. */
+    public function testUnEnvironnementInconnuAvecLeDebugRefuseLeDemarrage(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('APP_DEBUG=true n\'est admis qu\'avec APP_ENV=dev ou test');
+
+        AppKernelFactory::create(env: 'staging', debug: true);
     }
 
     #[DataProvider('safeCombinations')]
@@ -103,6 +113,45 @@ final class AppKernelFactoryTest extends TestCase
             $kernel = AppKernelFactory::create(env: 'dev', debug: true);
 
             static::assertInstanceOf(KernelInterface::class, $kernel);
+        } finally {
+            file_put_contents($configPath, $original);
+        }
+    }
+
+    /**
+     * Hors dev et test, une configuration illisible refuse le démarrage : le repli
+     * Failsafe écarte TOUTE la configuration (hôtes de confiance, liste blanche CORS,
+     * niveau du SecureContainer, secrets), et un worker de production servirait alors
+     * une application dégradée. Les secrets sont fournis : le refus vient bien de la
+     * configuration, pas d'un secret manquant. config/app.yaml est restauré dans
+     * `finally`, comme ci-dessus.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function productionEnvironments(): iterable
+    {
+        yield 'prod' => ['prod'];
+        yield 'un environnement inconnu' => ['staging'];
+    }
+
+    #[DataProvider('productionEnvironments')]
+    public function testEnProductionUneConfigurationIllisibleRefuseLeDemarrage(string $env): void
+    {
+        putenv('APP_SECRET=' . bin2hex(random_bytes(32)));
+        putenv('WAFFLE_AUTH_SECRET=' . bin2hex(random_bytes(32)));
+
+        $configPath = APP_ROOT . '/' . APP_CONFIG . '/app.yaml';
+        $original = file_get_contents($configPath);
+        static::assertIsString($original);
+
+        file_put_contents($configPath, "waffle:\n  invalid: [ unclosed sequence\n");
+
+        try {
+            AppKernelFactory::create(env: $env, debug: false);
+            static::fail('Une configuration illisible a démarré un kernel de production.');
+        } catch (RuntimeException $e) {
+            static::assertStringContainsString('Configuration invalide en production', $e->getMessage());
+            static::assertInstanceOf(InvalidConfigurationException::class, $e->getPrevious());
         } finally {
             file_put_contents($configPath, $original);
         }

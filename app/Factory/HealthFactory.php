@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Workspace\Factory;
 
 use Waffle\Commons\Cache\Health\CacheHealthCheck;
-use Waffle\Commons\Config\Config;
 use Waffle\Commons\Contracts\Cache\CacheInterface;
 use Waffle\Commons\Contracts\Cache\Constant as CacheConstant;
+use Waffle\Commons\Contracts\Config\ConfigInterface;
 use Waffle\Commons\Contracts\Data\Connection\ConnectionPoolInterface;
 use Waffle\Commons\Contracts\Telemetry\Metrics\MetricsRegistryInterface;
 use Waffle\Commons\Data\Health\ConnectionPoolHealthCheck;
@@ -26,8 +26,15 @@ use Waffle\Commons\Queue\RedisStreams\StreamOptions;
  */
 final class HealthFactory
 {
+    /**
+     * S-A10-07 : la sonde rend son verdict en 2,5 s au plus, sous le `timeoutSeconds: 3`
+     * de la sonde Kubernetes documentée : une dépendance lente la fait échouer au lieu
+     * de la laisser expirer côté kubelet.
+     */
+    public const float READINESS_DEADLINE_SECONDS = 2.5;
+
     public static function readinessProbe(
-        Config $config,
+        ConfigInterface $config,
         ConnectionPoolInterface $pool,
         CacheInterface $cache,
         MetricsRegistryInterface $metrics,
@@ -58,6 +65,12 @@ final class HealthFactory
 
         // OPS-02 (RFC-023 §5.1) : le hook preStop crée ce marqueur ; tant qu'il existe,
         // /readyz répond 503 et PHP continue de servir le reste du trafic.
-        return new ReadinessProbe($checks, $required, $metrics, $config->getString(key: 'waffle.health.drain_marker'));
+        return new ReadinessProbe(
+            $checks,
+            $required,
+            $metrics,
+            $config->getString(key: 'waffle.health.drain_marker'),
+            self::READINESS_DEADLINE_SECONDS,
+        );
     }
 }

@@ -125,7 +125,26 @@ The workspace `AppKernelFactory` follows the same wiring as the skeleton — `.e
 
 When integration-testing changes to the `config` package or to `AppKernelFactory`, keep an eye on the OS-vs-`.env` precedence: a stale `APP_ENV=dev` in your shell will override `.env`'s value for every `docker exec` invocation. See [`documentation/how-to/configuration.md`](https://github.com/waffle-commons/documentation/blob/main/how-to/configuration.md) for the full merge semantics and the `APP_DEBUG`/`DEBUG` type-normalization caveat.
 
-> **Auth secrets.** `workspace/.env.example` ships `WAFFLE_AUTH_SECRET` (the RFC-021 bridge HMAC secret — shared with the `legacy-backend` monolith via `docker-compose.yml` so it can verify assertions) and `WAFFLE_DEMO_API_KEY` (the demo `X-Api-Key` service account). Both are consumed by `waffle.auth.*` in `config/app.yaml`; the committed values are dev-only placeholders.
+> **Auth secrets.** `workspace/.env.example` ships `WAFFLE_AUTH_SECRET` (the RFC-021 bridge HMAC secret — shared with the `legacy-backend` monolith via `docker-compose.yml` so it can verify assertions) and `WAFFLE_DEMO_API_KEY` (the demo `X-Api-Key` service account, empty by default: the scheme stays off until you generate a key). Both are consumed by `waffle.auth.*` in `config/app.yaml`; the committed values are placeholders the key rule refuses, so dev and test fall back to a random secret and production refuses to boot.
+
+### Bridge interop
+
+Sharing `WAFFLE_AUTH_SECRET` is not enough for another service of the bridge to verify the workspace's assertions and tokens: the workspace never signs with the secret itself, only with the keys it derives from it (`Workspace\Factory\SecretFactory::authKeys()`), the same keys the skeleton derives from the same root. A peer that signs or verifies with the raw secret, as a service on the plain `waffle-commons/auth` library does, rejects them, and the workspace rejects its assertions. Each peer must either:
+
+- **derive the same per-purpose keys**: `hash_hkdf('sha256', $secret, 32, $label)`, with `$secret` the value of `WAFFLE_AUTH_SECRET` and one label per purpose:
+
+  | Purpose | Label |
+  | ------- | ----- |
+  | `X-Wfl-Assert-User` assertions (and the client IP hash) | `waffle-commons/auth/assertion/v1` |
+  | HS256 Bearer JWTs | `waffle-commons/auth/jwt-hs256/v1` |
+  | OAuth transaction cookie | `waffle-commons/auth/oauth-transaction/v1` |
+  | CSRF tokens (on `APP_SECRET`, not shared) | `waffle-commons/csrf/v1` |
+
+  The `legacy-backend` monolith (`docker/legacy/public/router.php`) is such a peer: it derives the assertion key from the `WAFFLE_AUTH_SECRET` that `docker-compose.yml` hands it.
+
+- **or share an explicit key for one purpose**: `WAFFLE_AUTH_ASSERTION_SECRET`, `WAFFLE_AUTH_JWT_SECRET` or `WAFFLE_AUTH_OAUTH_SECRET` override the derived key of their purpose only, and every peer that exchanges that purpose receives the same value (`docker-compose.yml` passes `WAFFLE_AUTH_ASSERTION_SECRET` to the monolith too).
+
+The workspace has **no legacy flag**: unlike the skeleton, it has no `waffle.auth.legacy_raw_assertion_key` and no fallback that lets a key equal the raw root. In production, an override equal to `WAFFLE_AUTH_SECRET`, two equal keys, or a key (the root included) equal to `APP_SECRET` or `WAFFLE_CSRF_SECRET` abort boot; dev and test keep the keys and log a warning. A peer that still signs assertions with the raw secret therefore cannot talk to the workspace as is: give both sides a separate, random `WAFFLE_AUTH_ASSERTION_SECRET` (`openssl rand -hex 32`), or make the peer derive its keys.
 
 > **Database & migrations.** The workspace ships the RFC-022 `waffle.database.*` config and a sample `migrations/` script with its down script. Apply them inside the container with `docker exec -it -w /waffle-commons/workspace waffle-dev php bin/waffle db:migrate`; `make:migration <Name>`, `db:status` and `db:rollback [--steps=N]` complete the cycle (`[OPS-03]`). The `waffle-mysql` and `waffle-mariadb` services exist only for the `data` component's live migration round trip; the app runs on `waffle-postgres`. See [How to: Database Migrations](https://github.com/waffle-commons/documentation/blob/main/how-to/database-migrations.md).
 

@@ -8,8 +8,8 @@ waffle:
   # (auth.secret), partagé avec le monolithe hérité, n'en dérive jamais.
   secret: '%env(APP_SECRET)%'
   # Durcissement sécurité : hôtes de confiance.
-  # Liste des domaines autorisés. Si vide, tous les hôtes sont acceptés (DEV uniquement).
-  # En PROD, ce paramètre DOIT être renseigné pour prévenir l'injection d'en-tête Host.
+  # Liste des domaines autorisés. Vide, tous les hôtes sont acceptés en dev et test
+  # seulement : ailleurs, une liste vide refuse le démarrage (injection d'en-tête Host).
   trusted_hosts:
     - localhost
     # Service aval de la démo de traçage distribué (AXE 5) : reçu avec Host: waffle-downstream.
@@ -24,6 +24,21 @@ waffle:
     # puis patiente ; tant qu'il existe, /readyz répond 503 alors que PHP sert encore
     # le reste du trafic. Ensuite SIGTERM, et le grace_period de Caddy draine l'en-cours.
     drain_marker: '/tmp/waffle-draining'
+  # Accès à /waffle-metrics et au rapport détaillé de /readyz (S-A01-08) : le jeton
+  # porteur `token` (METRICS_TOKEN, qui suit la règle des clés de la bibliothèque,
+  # S-A04-07 : au moins 32 octets de matière de clé une fois l'hexadécimal ou le
+  # base64 décodé, dont 10 octets distincts, sans séquence de 8 octets répétée ni
+  # « changeme » ; refusé, il arrête le démarrage en production, et il est ignoré avec
+  # un avertissement en dev et en test) ou une adresse TCP exacte de `allowed_ips`. Rien par défaut : sans l'un ni l'autre,
+  # l'endpoint répond 404 à tous, boucle locale comprise (config/app_dev.yaml ouvre la
+  # boucle locale en dev). Une requête qui porte un en-tête de transfert
+  # (X-Forwarded-For…) n'est jamais admise par son adresse. Derrière un proxy qui n'en
+  # ajoute aucun, chaque client paraît venir du proxy : configurez alors le jeton et
+  # laissez la liste vide.
+  telemetry:
+    metrics:
+      token: '%env(METRICS_TOKEN)%'
+      allowed_ips: []
   security:
     # Limitation de débit (NET-01, RFC-017 §3.1) : seau à jetons partagé dans le
     # Redis de `redis_dsn`. `capacity` requêtes par `period_seconds`, rafales
@@ -37,6 +52,23 @@ waffle:
       on_storage_failure: 'open'
       trusted_proxies: []
       redis_dsn: '%env(REDIS_DSN)%'    # redis://[:mot-de-passe@]hôte[:port]
+      # Seau pré-authentification, compté par IP cliente devant le pont
+      # d'authentification : chaque tentative compte, identifiants refusés compris.
+      # Capacité et période reprennent celles du seau principal quand elles manquent.
+      pre_auth:
+        enabled: true
+        capacity: 120
+        period_seconds: 60
+      # Seau de la sonde /readyz, compté par IP et monté devant les sondes : chaque
+      # sonde interroge la base (RFC-023 en interdit le cache). Une panne de Redis le
+      # laisse toujours passer. /healthz n'y compte pas.
+      probes:
+        enabled: true
+        capacity: 60
+        period_seconds: 60
+      # Une IPv6 compte par son préfixe de cette longueur, en bits (S-A06-02) : un
+      # client qui tourne dans son /64 ne remplit pas un seau neuf à chaque adresse.
+      ipv6_prefix_length: 64
     level: 10
     csrf:
       # Clé de signature des jetons CSRF HMAC sans état (Beta-1 / SEC-01), 32 octets
@@ -44,6 +76,11 @@ waffle:
       # dérive de waffle.secret (APP_SECRET), la même dans chaque worker. En prod, une
       # valeur trop courte, ou ni l'une ni l'autre, avorte le boot.
       secret: '%env(WAFFLE_CSRF_SECRET)%'
+    # Cookie du SID anonyme (SEC-01) : `secure: true` lui pose toujours l'attribut
+    # Secure, même quand la requête arrive en http derrière un proxy qui termine TLS
+    # (S-A02-08). Ne le passez à false que pour un développement en http pur.
+    cookie:
+      secure: true
     # CORS fail-closed (SEC-04) : liste blanche d'origines exactes
     # (scheme://host[:port]). Vide par défaut ⇒ toute requête cross-origin est
     # refusée. Ajoutez vos origines front-end pour l'ouvrir ; jamais « * » avec
@@ -62,11 +99,17 @@ waffle:
         # Cible interne de la démo de traçage distribué (AXE 5) appelée par TraceDemoController.
         - waffle-downstream
   auth:
-    # Secret partagé du pont (HMAC-SHA256) : signe les assertions d'identité
-    # X-Wfl-Assert-User, le cookie de transaction OAuth et les JWT HS256 de la
-    # démo. 32 octets minimum — absent ou trop court ⇒ avortement du boot
+    # Secret partagé du pont : la racine de ses clés, une par usage (S-A04-03,
+    # HKDF-SHA256, mêmes contextes que le skeleton) — assertions X-Wfl-Assert-User,
+    # JWT HS256 de la démo, cookie de transaction OAuth. Il ne signe rien lui-même ;
+    # chaque service du pont qui le reçoit dérive les mêmes clés. Un secret propre à
+    # un usage l'emporte sur sa dérivation : WAFFLE_AUTH_ASSERTION_SECRET (ou la clé
+    # `assertion_secret`), WAFFLE_AUTH_JWT_SECRET (`jwt.secret`),
+    # WAFFLE_AUTH_OAUTH_SECRET (`oauth.transaction_secret`), facultatifs, même règle.
+    # En production, deux usages de même clé, une clé égale à la racine, ou une clé
+    # (la racine comprise) égale à APP_SECRET ou au secret CSRF, refusent le démarrage. Absent ou refusé par la règle des clés ⇒ avortement du boot
     # (principe fail-closed, RFC-021 §4.2). Le monolithe hérité reçoit la MÊME
-    # valeur via docker-compose pour vérifier les assertions de son côté.
+    # valeur via docker-compose et en dérive la clé d'assertion de son côté.
     secret: '%env(WAFFLE_AUTH_SECRET)%'
     # Identifiant de tenant estampillé dans chaque assertion sortante (`ten`).
     tenant: 'workspace'
@@ -86,11 +129,24 @@ waffle:
       relying_party_name: 'Waffle Workspace'
       allowed_origins:
         - 'https://localhost:8443'
+      # Les défis (usage unique, 5 minutes) et les passkeys vivent dans un stockage
+      # partagé par tous les workers, jamais dans leur mémoire : une cérémonie
+      # commencée sur un worker se termine sur un autre. Avec `cache.adapter: redis`,
+      # c'est le Redis du cache (`cache.redis_dsn`), sous ce préfixe (précédé de
+      # `redis.namespace`). Un autre adaptateur de cache n'est admis qu'en dev et en
+      # test (sans lecture-effacement ni comparaison atomiques) : ailleurs, le
+      # démarrage est refusé.
+      redis_prefix: 'waffle:webauthn:'
   paths:
     controllers: 'app/Controller'
     services: 'app/Service'
     # Résolu sous la racine de l'application, comme controllers et services.
     event_listeners: 'app/EventListener'
+  # Espace de clés Redis : précède les préfixes du limiteur, des disjoncteurs et du
+  # cache. Vide en production ; le bootstrap des tests impose `waffle:test:<aléa>:`
+  # pour qu'un test n'écrive jamais sous les préfixes de l'application.
+  redis:
+    namespace: '%env(WAFFLE_REDIS_NAMESPACE)%'
   # Cache PSR-16 (RFC-013). Alimente le cache du Router et le futur store CSRF.
   cache:
     adapter: 'redis'                    # array | file | redis
@@ -102,6 +158,12 @@ waffle:
   queue:
     redis_dsn: '%env(REDIS_DSN)%'      # redis://[:mot-de-passe@]hôte[:port]
     prefix: 'waffle:queue:'            # préfixe des flux, des messages différés et des messages en échec
+    # Clé de signature des enveloppes (S-B2-02), 32 octets ou plus, depuis l'env
+    # WAFFLE_QUEUE_SIGNING_KEY. Facultative : vide, les enveloppes ne sont pas signées.
+    # Définie, chaque enveloppe est signée (HMAC-SHA256) et une entrée sans signature
+    # valide (écrite directement dans Redis, ou modifiée) est mise de côté comme
+    # « tampered », jamais remise à un handler. À définir en production.
+    signing_key: '%env(WAFFLE_QUEUE_SIGNING_KEY)%'
   # Client HTTP sortant (NET-02/03, RFC-024). Une clé absente prend la valeur par
   # défaut du contrat.
   http_client:
@@ -163,5 +225,19 @@ waffle:
     # `timeoutSeconds` de la sonde de disponibilité. Interpolé depuis
     # DB_CONNECT_TIMEOUT ; absent ou invalide ⇒ défaut 2 (le minimum de libpq).
     connect_timeout: '%env(DB_CONNECT_TIMEOUT)%'
+    # S-A10-07 : durée maximale d'une requête SQL, en millisecondes, posée sur chaque
+    # connexion neuve (statement_timeout, max_execution_time ou max_statement_time).
+    # Interpolée depuis DB_STATEMENT_TIMEOUT_MS ; absente ou invalide ⇒ 5000, 0 la coupe.
+    statement_timeout_ms: '%env(DB_STATEMENT_TIMEOUT_MS)%'
+    # S-A10-07 : délais réseau côté client de PostgreSQL, passés à libpq dans le DSN.
+    # Keepalives TCP (secondes, puis nombre de sondes) : une connexion inactive dont la
+    # base a disparu est déclarée morte en ~11 s. tcp_user_timeout (millisecondes) : une
+    # requête qui n'est plus acquittée (réseau coupé) échoue dans ce délai ; 0 le coupe.
+    # Interpolés depuis DB_KEEPALIVES_IDLE, DB_KEEPALIVES_INTERVAL, DB_KEEPALIVES_COUNT
+    # et DB_TCP_USER_TIMEOUT_MS ; absents ou invalides ⇒ 5, 2, 3 et 5000.
+    keepalives_idle: '%env(DB_KEEPALIVES_IDLE)%'
+    keepalives_interval: '%env(DB_KEEPALIVES_INTERVAL)%'
+    keepalives_count: '%env(DB_KEEPALIVES_COUNT)%'
+    tcp_user_timeout_ms: '%env(DB_TCP_USER_TIMEOUT_MS)%'
     migrations_path: 'migrations'
 

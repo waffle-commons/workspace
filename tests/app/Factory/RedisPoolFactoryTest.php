@@ -8,16 +8,17 @@ use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use Redis;
 use Workspace\Factory\RedisPoolFactory;
+use WorkspaceTests\Fixture\TestRedis;
 
 /**
  * Le pool Redis de l'état partagé (file QUEUE-02, limiteur NET-01, disjoncteur
- * NET-03), contre le Redis du workspace (service compose `waffle-redis`).
+ * NET-03), contre le Redis de REDIS_DSN (sinon du `.env`) ; il n'y écrit rien.
  */
 final class RedisPoolFactoryTest extends TestCase
 {
     public function testLePoolPreteUneConnexionPhpredisVivante(): void
     {
-        $pool = RedisPoolFactory::create('redis://waffle-redis:6379');
+        $pool = RedisPoolFactory::create(TestRedis::liveDsnOrSkip());
 
         $lease = $pool->acquire();
         try {
@@ -35,7 +36,7 @@ final class RedisPoolFactoryTest extends TestCase
      */
     public function testUneLectureAttendAuPlusUneSecondeSaufPourLeWorker(): void
     {
-        $pool = RedisPoolFactory::create('redis://waffle-redis:6379');
+        $pool = RedisPoolFactory::create(TestRedis::liveDsnOrSkip());
         $lease = $pool->acquire();
         try {
             $client = $lease->client();
@@ -45,7 +46,7 @@ final class RedisPoolFactoryTest extends TestCase
             $pool->release($lease);
         }
 
-        $worker = RedisPoolFactory::create('redis://waffle-redis:6379', null);
+        $worker = RedisPoolFactory::create(TestRedis::liveDsnOrSkip(), null);
         $lease = $worker->acquire();
         try {
             $client = $lease->client();

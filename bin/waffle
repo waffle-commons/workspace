@@ -23,6 +23,7 @@ use Waffle\Commons\Console\Command\MemoryAuditCommand;
 use Waffle\Commons\Console\Command\MigrateCommand;
 use Waffle\Commons\Console\Command\MigrationRollbackCommand;
 use Waffle\Commons\Console\Command\MigrationStatusCommand;
+use Waffle\Commons\Console\Command\QueueFailedCommand;
 use Waffle\Commons\Console\Command\QueueWorkCommand;
 use Waffle\Commons\Console\Command\RouteCompileCommand;
 use Waffle\Commons\Console\Command\RouteListCommand;
@@ -51,6 +52,7 @@ use Waffle\Commons\Log\Channel\LogChannel;
 use Waffle\Commons\Log\StreamLogger;
 use Waffle\Commons\OpenApi\Command\GenerateCommand;
 use Waffle\Commons\Queue\Envelope\EnvelopeCodec;
+use Waffle\Commons\Queue\QueueObservers;
 use Waffle\Commons\Queue\RedisStreams\RedisFailedMessageStore;
 use Waffle\Commons\Queue\RedisStreams\RedisStreamsQueue;
 use Waffle\Commons\Queue\RedisStreams\StreamOptions;
@@ -202,26 +204,54 @@ $app->add(command: new CompileCommand());
 $workerLogger = new StreamLogger(channel: LogChannel::APP);
 $clock = new SystemClock();
 $messageHandlers = [new EmailHandler(new LogMailer($workerLogger))];
-$codec = new EnvelopeCodec(
-    serializer: AppKernelFactory::buildSerializer($root, $workerLogger),
-    messages: array_map(static fn(MessageHandlerInterface $handler): string => $handler->handles(), $messageHandlers),
-);
+// La clé de signature (S-B2-02) : vide, les enveloppes ne sont pas signées.
+$queueSigningKey = $config->getString(key: 'waffle.queue.signing_key');
+try {
+    $codec = new EnvelopeCodec(
+        // Hors dev et test, un build de normaliseurs que le worker peut écrire est refusé.
+        serializer: AppKernelFactory::buildSerializer(
+            $root,
+            $workerLogger,
+            $envRegistry[Constant::APP_ENV] ?? Constant::ENV_PROD,
+        ),
+        messages: array_map(static fn(MessageHandlerInterface $handler): string => $handler->handles(), $messageHandlers),
+        signingKey: $queueSigningKey === null || $queueSigningKey === '' ? null : $queueSigningKey,
+    );
+} catch (InvalidArgumentException $invalid) {
+    // Une clé trop courte arrête la console d'un message clair, jamais d'une trace de pile.
+    fwrite(STDERR, sprintf("[waffle] waffle.queue.signing_key : %s\n", $invalid->getMessage()));
+    exit(78);
+}
 // Sans délai de lecture : le worker bloque sur le flux jusqu'à `--wait` millisecondes, ce
 // qu'un délai d'une seconde couperait (RedisPoolFactory::READ_TIMEOUT vaut pour les autres pools).
 $queuePool = RedisPoolFactory::create($config->getString(key: 'waffle.queue.redis_dsn') ?? 'redis://127.0.0.1:6379', null);
 $queuePrefix = $config->getString(key: 'waffle.queue.prefix') ?? StreamOptions::DEFAULT_PREFIX;
+// Chaque entrée mise de côté comme illisible, et chaque lettre morte que `list()` ignore,
+// est journalisée avec sa raison, jamais son contenu. Pas de compteur ici : l'APCu du
+// processus CLI n'est pas celle que /waffle-metrics lit.
+$queueObservers = new QueueObservers(logger: $workerLogger);
+$failedStore = new RedisFailedMessageStore(
+    pool: $queuePool,
+    codec: $codec,
+    clock: $clock,
+    prefix: $queuePrefix,
+    observers: $queueObservers,
+);
 $app->add(command: new QueueWorkCommand(
     consumer: new RedisStreamsQueue(
         pool: $queuePool,
         codec: $codec,
         clock: $clock,
         options: new StreamOptions(consumer: gethostname() ?: 'waffle', prefix: $queuePrefix),
+        observers: $queueObservers,
     ),
-    failed: new RedisFailedMessageStore(pool: $queuePool, codec: $codec, clock: $clock, prefix: $queuePrefix),
+    failed: $failedStore,
     handlers: $messageHandlers,
     resettable: $container,
     clock: $clock,
     logger: $workerLogger,
 ));
+// Les lettres mortes : `queue:failed` les liste (sans leur contenu), en retire une ou les purge.
+$app->add(command: new QueueFailedCommand(failed: $failedStore));
 
 exit($app->run());

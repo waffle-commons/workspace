@@ -18,7 +18,7 @@ use Workspace\Dto\GreetedResource;
  *
  * Le SecureContainer l'invoque paresseusement, post-routage / pré-dispatch :
  * les paramètres de la route appariée sont déjà des attributs PSR-7
- * (`_params`, posés par la CoreRoutingMiddleware), mais aucune entité n'est
+ * (`Constant::ATTR_PARAMS`, posés par la CoreRoutingMiddleware), mais aucune entité n'est
  * encore hydratée — c'est précisément le travail du résolveur. La résolution
  * est conditionnée aux voters : seules les actions portant au moins un
  * #[Voter] la déclenchent ; les routes #[PublicAccess] sans voter ne
@@ -45,7 +45,7 @@ final readonly class DemoSubjectResolver implements SubjectResolverInterface
             return null;
         }
 
-        $params = $request->getAttribute('_params');
+        $params = $request->getAttribute(Constant::ATTR_PARAMS);
         $owner = is_array($params) ? $params['name'] ?? null : null;
         if (!is_string($owner) || $owner === '') {
             return null;

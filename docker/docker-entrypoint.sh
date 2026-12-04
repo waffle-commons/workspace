@@ -169,17 +169,21 @@ if [ -f "/usr/local/etc/php/conf.d/mode-active.ini" ] && grep -q "zend_extension
   required_extensions+=(xdebug)
 fi
 missing_extensions=()
+# Liste lue une seule fois : avec `pipefail`, `php -m | grep -q` échoue au hasard
+# (grep s'arrête au premier résultat, php reçoit SIGPIPE) et signale à tort
+# une extension présente comme manquante.
+loaded_modules=$(php -m)
 
 for ext in "${required_extensions[@]}"; do
   # Special case: OPcache shows as "Zend OPcache" in php -m output
   if [ "$ext" = "opcache" ]; then
-    if php -m | grep -qi "opcache"; then
+    if grep -qi "opcache" <<< "$loaded_modules"; then
       log_info "  ✓ Extension: $ext"
     else
       log_error "  ✗ Extension MISSING: $ext"
       missing_extensions+=("$ext")
     fi
-  elif php -m | grep -qi "^$ext\$"; then
+  elif grep -qi "^$ext\$" <<< "$loaded_modules"; then
     log_info "  ✓ Extension: $ext"
   else
     log_error "  ✗ Extension MISSING: $ext"
