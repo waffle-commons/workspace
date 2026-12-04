@@ -29,8 +29,9 @@ final class SharedCeremonyStoresTest extends TestCase
 
         $taken = $store->take(self::CEREMONY);
 
-        static::assertSame('defi', $taken?->challenge());
-        static::assertSame('{"challenge":"defi"}', $taken?->toJson());
+        static::assertNotNull($taken);
+        static::assertSame('defi', $taken->challenge());
+        static::assertSame('{"challenge":"defi"}', $taken->toJson());
         static::assertNull($store->take(self::CEREMONY));
     }
 

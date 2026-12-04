@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "ecd3693e9e9cda88403aedbd16d8a6d9",
+    "content-hash": "ce78b423ce6df1848197feda6633ed68",
     "packages": [
         {
             "name": "brick/math",
@@ -3547,7 +3547,7 @@
                 "waffle-commons/contracts": "self.version"
             },
             "require-dev": {
-                "carthage-software/mago": "^1.59",
+                "carthage-software/mago": "^1.61",
                 "cyclonedx/cyclonedx-php-composer": "^6.2",
                 "igor-php/igor-php": "^0.11.0",
                 "php-mock/php-mock-phpunit": "^2.16",
@@ -3625,7 +3625,7 @@
             "dist": {
                 "type": "path",
                 "url": "../auth",
-                "reference": "920b65eb776583fa4e4fc71783b31499243f1f4a"
+                "reference": "89c93430988c90182531a49b1718222d2e88bd90"
             },
             "require": {
                 "ext-openssl": "*",
@@ -3644,7 +3644,7 @@
                 "web-auth/webauthn-lib": "^5.3"
             },
             "require-dev": {
-                "carthage-software/mago": "^1.59",
+                "carthage-software/mago": "^1.61",
                 "cyclonedx/cyclonedx-php-composer": "^6.2",
                 "igor-php/igor-php": "^0.11.0",
                 "php-mock/php-mock-phpunit": "^2.16",
@@ -3728,7 +3728,7 @@
             "dist": {
                 "type": "path",
                 "url": "../cache",
-                "reference": "6c113e2fba75a47429ba50e885ff1fc730e59038"
+                "reference": "4622a9b77e1edb2f1f81c2502d07be62ab0b97f8"
             },
             "require": {
                 "php": "^8.5.13",
@@ -3737,7 +3737,7 @@
                 "waffle-commons/utils": "self.version"
             },
             "require-dev": {
-                "carthage-software/mago": "^1.59",
+                "carthage-software/mago": "^1.61",
                 "cyclonedx/cyclonedx-php-composer": "^6.2",
                 "igor-php/igor-php": "^0.11.0",
                 "php-mock/php-mock-phpunit": "^2.16",
@@ -3819,7 +3819,7 @@
             "dist": {
                 "type": "path",
                 "url": "../config",
-                "reference": "ef372ecf405a0566523274e0e74466f37ec72f84"
+                "reference": "6b3cd9a07e891b4c3210c77b8046940dac722fba"
             },
             "require": {
                 "ext-yaml": "*",
@@ -3827,7 +3827,7 @@
                 "waffle-commons/contracts": "self.version"
             },
             "require-dev": {
-                "carthage-software/mago": "^1.59",
+                "carthage-software/mago": "^1.61",
                 "cyclonedx/cyclonedx-php-composer": "^6.2",
                 "igor-php/igor-php": "^0.11.0",
                 "php-mock/php-mock-phpunit": "^2.16",
@@ -3909,7 +3909,7 @@
             "dist": {
                 "type": "path",
                 "url": "../console",
-                "reference": "0ef94327bfe28507edb3388fa7f076778f368284"
+                "reference": "5c4b79f9248e109aced78794a0d0aabcb2418586"
             },
             "require": {
                 "php": "^8.5.13",
@@ -3919,7 +3919,7 @@
                 "waffle-commons/utils": "self.version"
             },
             "require-dev": {
-                "carthage-software/mago": "^1.59",
+                "carthage-software/mago": "^1.61",
                 "cyclonedx/cyclonedx-php-composer": "^6.2",
                 "igor-php/igor-php": "^0.11.0",
                 "php-mock/php-mock-phpunit": "^2.16",
@@ -4004,7 +4004,7 @@
             "dist": {
                 "type": "path",
                 "url": "../container",
-                "reference": "68e1f1d8e76ad3f61157dec5c999d5c153fb273c"
+                "reference": "ebcbc94a78c86d9ad02031325674245a4fca2976"
             },
             "require": {
                 "php": "^8.5.13",
@@ -4012,7 +4012,7 @@
                 "waffle-commons/contracts": "self.version"
             },
             "require-dev": {
-                "carthage-software/mago": "^1.59",
+                "carthage-software/mago": "^1.61",
                 "cyclonedx/cyclonedx-php-composer": "^6.2",
                 "igor-php/igor-php": "^0.11.0",
                 "php-mock/php-mock-phpunit": "^2.16",
@@ -4094,7 +4094,7 @@
             "dist": {
                 "type": "path",
                 "url": "../contracts",
-                "reference": "04139b88eddf278fafeeb8e726ca1b5d3af00dd2"
+                "reference": "5927841cb44d60b9431f664baa60504aeb99e0e1"
             },
             "require": {
                 "php": "^8.5.13",
@@ -4111,7 +4111,7 @@
                 "psr/simple-cache": "^3.0"
             },
             "require-dev": {
-                "carthage-software/mago": "^1.59",
+                "carthage-software/mago": "^1.61",
                 "cyclonedx/cyclonedx-php-composer": "^6.2",
                 "igor-php/igor-php": "^0.11.0",
                 "php-mock/php-mock-phpunit": "^2.16",
@@ -4193,7 +4193,7 @@
             "dist": {
                 "type": "path",
                 "url": "../data",
-                "reference": "985d2c5faf5b52e292758cb05be9e0188b4fbde9"
+                "reference": "9cb9a99bd11db5231af132cc4e6de43afda77d33"
             },
             "require": {
                 "ext-pdo": "*",
@@ -4207,7 +4207,7 @@
                 "waffle-commons/utils": "self.version"
             },
             "require-dev": {
-                "carthage-software/mago": "^1.59",
+                "carthage-software/mago": "^1.61",
                 "cyclonedx/cyclonedx-php-composer": "^6.2",
                 "igor-php/igor-php": "^0.11.0",
                 "php-mock/php-mock-phpunit": "^2.16",
@@ -4293,7 +4293,7 @@
             "dist": {
                 "type": "path",
                 "url": "../error-handler",
-                "reference": "e5cbf5ce3683dde417bb01fce87bb8c1f32fbda3"
+                "reference": "618d5dd0e84085ba4abada930a783e598bc8d0b5"
             },
             "require": {
                 "php": "^8.5.13",
@@ -4304,7 +4304,7 @@
                 "waffle-commons/utils": "self.version"
             },
             "require-dev": {
-                "carthage-software/mago": "^1.59",
+                "carthage-software/mago": "^1.61",
                 "cyclonedx/cyclonedx-php-composer": "^6.2",
                 "igor-php/igor-php": "^0.11.0",
                 "php-mock/php-mock-phpunit": "^2.16",
@@ -4386,7 +4386,7 @@
             "dist": {
                 "type": "path",
                 "url": "../event-dispatcher",
-                "reference": "c1b3f22a58adc00ea814853fa2b469cd5eb22109"
+                "reference": "b18c0f1388577260ca3e544db24dea3a22db1ad7"
             },
             "require": {
                 "php": "^8.5.13",
@@ -4394,7 +4394,7 @@
                 "waffle-commons/contracts": "self.version"
             },
             "require-dev": {
-                "carthage-software/mago": "^1.59",
+                "carthage-software/mago": "^1.61",
                 "cyclonedx/cyclonedx-php-composer": "^6.2",
                 "igor-php/igor-php": "^0.11.0",
                 "php-mock/php-mock-phpunit": "^2.16",
@@ -4476,7 +4476,7 @@
             "dist": {
                 "type": "path",
                 "url": "../http",
-                "reference": "34aa67ac6b5b5c0f96e660a4b3cdfafad1a8b339"
+                "reference": "6dbadca3a9982497553044a7874ded2c7d51a364"
             },
             "require": {
                 "php": "^8.5.13",
@@ -4486,7 +4486,7 @@
                 "waffle-commons/utils": "self.version"
             },
             "require-dev": {
-                "carthage-software/mago": "^1.59",
+                "carthage-software/mago": "^1.61",
                 "cyclonedx/cyclonedx-php-composer": "^6.2",
                 "igor-php/igor-php": "^0.11.0",
                 "php-mock/php-mock-phpunit": "^2.16",
@@ -4568,7 +4568,7 @@
             "dist": {
                 "type": "path",
                 "url": "../http-client",
-                "reference": "cc897be6c40db17748cd8aa1cdcf41af3c4c5220"
+                "reference": "b5e414a1e13dc3e8bf3fc9cdc6d66e942062ff1a"
             },
             "require": {
                 "ext-curl": "*",
@@ -4581,7 +4581,7 @@
                 "waffle-commons/utils": "self.version"
             },
             "require-dev": {
-                "carthage-software/mago": "^1.59",
+                "carthage-software/mago": "^1.61",
                 "cyclonedx/cyclonedx-php-composer": "^6.2",
                 "igor-php/igor-php": "^0.11.0",
                 "nyholm/psr7": "^1.8",
@@ -4667,7 +4667,7 @@
             "dist": {
                 "type": "path",
                 "url": "../log",
-                "reference": "51b45965d19520e167b31a3881f843f86dce8060"
+                "reference": "10f6d03cc88c671349ce40fd30c8d855f70d20a9"
             },
             "require": {
                 "php": "^8.5.13",
@@ -4675,7 +4675,7 @@
                 "waffle-commons/contracts": "self.version"
             },
             "require-dev": {
-                "carthage-software/mago": "^1.59",
+                "carthage-software/mago": "^1.61",
                 "cyclonedx/cyclonedx-php-composer": "^6.2",
                 "igor-php/igor-php": "^0.11.0",
                 "php-mock/php-mock-phpunit": "^2.16",
@@ -4757,7 +4757,7 @@
             "dist": {
                 "type": "path",
                 "url": "../openapi",
-                "reference": "65cfd9072e2504aa448dde92226b26fdddd30e07"
+                "reference": "31505b8e291319d2aa3ee152e99045fc10809fe6"
             },
             "require": {
                 "php": "^8.5.13",
@@ -4765,7 +4765,7 @@
                 "waffle-commons/utils": "self.version"
             },
             "require-dev": {
-                "carthage-software/mago": "^1.59",
+                "carthage-software/mago": "^1.61",
                 "cyclonedx/cyclonedx-php-composer": "^6.2",
                 "igor-php/igor-php": "^0.11.0",
                 "nyholm/psr7": "^1.8",
@@ -4845,7 +4845,7 @@
             "dist": {
                 "type": "path",
                 "url": "../pipeline",
-                "reference": "ac99d2ae0d0acc509eafbc3a197972c547c8077f"
+                "reference": "906ad61141d5d424246ca78f72d17c7c7b2003d0"
             },
             "require": {
                 "php": "^8.5.13",
@@ -4856,7 +4856,7 @@
                 "waffle-commons/contracts": "self.version"
             },
             "require-dev": {
-                "carthage-software/mago": "^1.59",
+                "carthage-software/mago": "^1.61",
                 "cyclonedx/cyclonedx-php-composer": "^6.2",
                 "igor-php/igor-php": "^0.11.0",
                 "nyholm/psr7": "^1.8",
@@ -4939,7 +4939,7 @@
             "dist": {
                 "type": "path",
                 "url": "../queue",
-                "reference": "4f353319c822c80e4a31ade4c5d4fb47206819f1"
+                "reference": "78f5c988358e26bd4dbebc6062d8df62d5a94cbe"
             },
             "require": {
                 "ext-redis": "*",
@@ -4949,7 +4949,7 @@
                 "waffle-commons/contracts": "self.version"
             },
             "require-dev": {
-                "carthage-software/mago": "^1.59",
+                "carthage-software/mago": "^1.61",
                 "cyclonedx/cyclonedx-php-composer": "^6.2",
                 "igor-php/igor-php": "^0.11.0",
                 "php-mock/php-mock-phpunit": "^2.16",
@@ -5027,7 +5027,7 @@
             "dist": {
                 "type": "path",
                 "url": "../routing",
-                "reference": "f4807e90cdda2165508e82bf833290a60f79361f"
+                "reference": "2f1d2cf491ffe20006ee13d00d66ab83195ef916"
             },
             "require": {
                 "php": "^8.5.13",
@@ -5036,7 +5036,7 @@
                 "waffle-commons/utils": "self.version"
             },
             "require-dev": {
-                "carthage-software/mago": "^1.59",
+                "carthage-software/mago": "^1.61",
                 "cyclonedx/cyclonedx-php-composer": "^6.2",
                 "igor-php/igor-php": "^0.11.0",
                 "php-mock/php-mock-phpunit": "^2.16",
@@ -5118,7 +5118,7 @@
             "dist": {
                 "type": "path",
                 "url": "../runtime",
-                "reference": "4b83bbb465979e5817adffb74f37eccac2da7e9c"
+                "reference": "65dca9ea7bb6c21bc3864255f20477980e4c6ea6"
             },
             "require": {
                 "php": "^8.5.13",
@@ -5127,7 +5127,7 @@
                 "waffle-commons/contracts": "self.version"
             },
             "require-dev": {
-                "carthage-software/mago": "^1.59",
+                "carthage-software/mago": "^1.61",
                 "cyclonedx/cyclonedx-php-composer": "^6.2",
                 "igor-php/igor-php": "^0.11.0",
                 "php-mock/php-mock-phpunit": "^2.16",
@@ -5209,7 +5209,7 @@
             "dist": {
                 "type": "path",
                 "url": "../security",
-                "reference": "508867209e865cbc2a37c895f6567f37c7bb5a4c"
+                "reference": "2fa172d77df72130fdb9acde04ed24c5968fc4a6"
             },
             "require": {
                 "php": "^8.5.13",
@@ -5221,7 +5221,7 @@
                 "waffle-commons/utils": "self.version"
             },
             "require-dev": {
-                "carthage-software/mago": "^1.59",
+                "carthage-software/mago": "^1.61",
                 "cyclonedx/cyclonedx-php-composer": "^6.2",
                 "igor-php/igor-php": "^0.11.0",
                 "nyholm/psr7": "^1.8",
@@ -5304,7 +5304,7 @@
             "dist": {
                 "type": "path",
                 "url": "../serializer",
-                "reference": "62e61a258a95a285701a8b89f13c02ab4681fab7"
+                "reference": "0b93ab5401875469884cf7b3f54b2e1fc68b24cc"
             },
             "require": {
                 "php": "^8.5.13",
@@ -5316,7 +5316,7 @@
                 "waffle-commons/utils": "self.version"
             },
             "require-dev": {
-                "carthage-software/mago": "^1.59",
+                "carthage-software/mago": "^1.61",
                 "cyclonedx/cyclonedx-php-composer": "^6.2",
                 "igor-php/igor-php": "^0.11.0",
                 "nyholm/psr7": "^1.8",
@@ -5403,7 +5403,7 @@
                 "waffle-commons/contracts": "self.version"
             },
             "require-dev": {
-                "carthage-software/mago": "^1.59",
+                "carthage-software/mago": "^1.61",
                 "cyclonedx/cyclonedx-php-composer": "^6.2",
                 "igor-php/igor-php": "^0.11.0",
                 "nyholm/psr7": "^1.8",
@@ -5489,7 +5489,7 @@
             "dist": {
                 "type": "path",
                 "url": "../telemetry-otel",
-                "reference": "3151bea384be1ffdcb297728890d388752501cf8"
+                "reference": "a5c493dc70283637ee044abd726b96257964a1c3"
             },
             "require": {
                 "nyholm/psr7": "^1.8",
@@ -5500,7 +5500,7 @@
                 "waffle-commons/contracts": "self.version"
             },
             "require-dev": {
-                "carthage-software/mago": "^1.59",
+                "carthage-software/mago": "^1.61",
                 "cyclonedx/cyclonedx-php-composer": "^6.2",
                 "igor-php/igor-php": "^0.11.0",
                 "php-mock/php-mock-phpunit": "^2.16",
@@ -5582,7 +5582,7 @@
             "dist": {
                 "type": "path",
                 "url": "../utils",
-                "reference": "075e138d46ab36c8724621db7bc386d3495f93ca"
+                "reference": "d9cc0adcb244925032def89b0207331fe6f3483e"
             },
             "require": {
                 "php": "^8.5.13",
@@ -5590,7 +5590,7 @@
                 "waffle-commons/contracts": "self.version"
             },
             "require-dev": {
-                "carthage-software/mago": "^1.59",
+                "carthage-software/mago": "^1.61",
                 "cyclonedx/cyclonedx-php-composer": "^6.2",
                 "igor-php/igor-php": "^0.11.0",
                 "php-mock/php-mock-phpunit": "^2.16",
@@ -5672,7 +5672,7 @@
             "dist": {
                 "type": "path",
                 "url": "../waffle",
-                "reference": "a88a3176bda9c2a67fa59a300721ff67a8937488"
+                "reference": "1fb5410836b17ed12ae680014c14988537df780d"
             },
             "require": {
                 "php": "^8.5.13",
@@ -5687,7 +5687,7 @@
                 "waffle-commons/utils": "self.version"
             },
             "require-dev": {
-                "carthage-software/mago": "^1.59",
+                "carthage-software/mago": "^1.61",
                 "cyclonedx/cyclonedx-php-composer": "^6.2",
                 "igor-php/igor-php": "^0.11.0",
                 "php-mock/php-mock-phpunit": "^2.16",
@@ -6812,16 +6812,16 @@
         },
         {
             "name": "carthage-software/mago",
-            "version": "1.59.0",
+            "version": "1.61.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/carthage-software/mago.git",
-                "reference": "95a25d686a2b584c387326e466d6ead8c885465d"
+                "reference": "08934a6e3925cc1c836041efc931505330911f6e"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/carthage-software/mago/zipball/95a25d686a2b584c387326e466d6ead8c885465d",
-                "reference": "95a25d686a2b584c387326e466d6ead8c885465d",
+                "url": "https://api.github.com/repos/carthage-software/mago/zipball/08934a6e3925cc1c836041efc931505330911f6e",
+                "reference": "08934a6e3925cc1c836041efc931505330911f6e",
                 "shasum": ""
             },
             "require": {
@@ -6829,7 +6829,8 @@
                 "revolt/event-loop": "^1.0.9"
             },
             "require-dev": {
-                "phpunit/phpunit": "^10.5"
+                "phpunit/phpunit": "^10.5",
+                "twig/twig": "^3.30"
             },
             "suggest": {
                 "ext-curl": "To show binary download progress"
@@ -6863,7 +6864,7 @@
             ],
             "support": {
                 "issues": "https://github.com/carthage-software/mago/issues",
-                "source": "https://github.com/carthage-software/mago/tree/1.59.0"
+                "source": "https://github.com/carthage-software/mago/tree/1.61.0"
             },
             "funding": [
                 {
@@ -6871,7 +6872,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-10-25T00:59:15+00:00"
+            "time": "2026-11-21T21:46:25+00:00",
+            "published-time": "2026-11-21T21:47:01+00:00"
         },
         {
             "name": "composer/pcre",
@@ -10644,7 +10646,7 @@
             "dist": {
                 "type": "path",
                 "url": "../testing",
-                "reference": "50b1bf1b71a46909dcb379599f12c4463d6ea398"
+                "reference": "ec9cf5ab684f1f9760ef2f495375a34e788d5446"
             },
             "require": {
                 "php": "^8.5.13",
@@ -10656,7 +10658,7 @@
                 "waffle-commons/contracts": "self.version"
             },
             "require-dev": {
-                "carthage-software/mago": "^1.59",
+                "carthage-software/mago": "^1.61",
                 "cyclonedx/cyclonedx-php-composer": "^6.2",
                 "igor-php/igor-php": "^0.11.0",
                 "nyholm/psr7": "^1.8",
