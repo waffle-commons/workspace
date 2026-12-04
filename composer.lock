@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "ce78b423ce6df1848197feda6633ed68",
+    "content-hash": "fd2fbcff1bbd1b5f8a346e20b452044f",
     "packages": [
         {
             "name": "brick/math",
@@ -3539,7 +3539,7 @@
             "dist": {
                 "type": "path",
                 "url": "../async",
-                "reference": "b0ec5cf8556f858c4576c946d429399e2cc5ea6e"
+                "reference": "aaf60f6b3a6774ed6fea94334003803681d09b47"
             },
             "require": {
                 "php": "^8.5.13",
@@ -3625,7 +3625,7 @@
             "dist": {
                 "type": "path",
                 "url": "../auth",
-                "reference": "89c93430988c90182531a49b1718222d2e88bd90"
+                "reference": "d1ed85d203c2bb4ae6205c1fa6e091360e1fa95f"
             },
             "require": {
                 "ext-openssl": "*",
@@ -3637,11 +3637,11 @@
                 "psr/http-server-middleware": "^1.0",
                 "psr/log": "^3.0",
                 "psr/simple-cache": "^3.0",
-                "symfony/serializer": "^8.1",
+                "symfony/serializer": "^8.1.12",
                 "symfony/uid": "^8.1",
                 "waffle-commons/contracts": "self.version",
                 "waffle-commons/utils": "self.version",
-                "web-auth/webauthn-lib": "^5.3"
+                "web-auth/webauthn-lib": "^5.3.13"
             },
             "require-dev": {
                 "carthage-software/mago": "^1.61",
@@ -5396,7 +5396,7 @@
             "dist": {
                 "type": "path",
                 "url": "../telemetry",
-                "reference": "4db3fdd71862448deb3bcc702481390e31dbf080"
+                "reference": "2a222aebd4933945fbb0e1fa2c3d04aee7e6fea7"
             },
             "require": {
                 "php": "^8.5.13",
@@ -5489,14 +5489,14 @@
             "dist": {
                 "type": "path",
                 "url": "../telemetry-otel",
-                "reference": "a5c493dc70283637ee044abd726b96257964a1c3"
+                "reference": "8cac29930ed4e469601e718ccef0e541712cb850"
             },
             "require": {
                 "nyholm/psr7": "^1.8",
                 "open-telemetry/api": "^1.0",
                 "open-telemetry/sdk": "^1.0",
                 "php": "^8.5.13",
-                "symfony/http-client": "^8.1",
+                "symfony/http-client": "^8.1.12",
                 "waffle-commons/contracts": "self.version"
             },
             "require-dev": {
