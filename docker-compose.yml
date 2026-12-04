@@ -29,6 +29,35 @@ services:
     volumes:
       # Monte tout le dossier waffle-commons dans le conteneur pour le live-reload.
       - ..:/waffle-commons
+      # Le dépôt git et la couche Claude Code restent en lecture seule dans le conteneur : une commande lancée
+      # ici ne peut ni poser un hook git, ni réécrire la configuration git, ni modifier les règles qui encadrent
+      # l'agent. Syntaxe longue : si la source manque, Docker refuse de démarrer au lieu de la créer.
+      - type: bind
+        source: ../.git
+        target: /waffle-commons/.git
+        read_only: true
+      - type: bind
+        source: ../.claude
+        target: /waffle-commons/.claude
+        read_only: true
+      # Les autres sous-modules ont leur dossier git sous .git/modules. Sur certains clones, ces quatre-là le
+      # gardent dans l'arbre ; ailleurs, le chemin est le fichier qui pointe vers .git/modules, protégé de même.
+      - type: bind
+        source: ../auth/.git
+        target: /waffle-commons/auth/.git
+        read_only: true
+      - type: bind
+        source: ../async/.git
+        target: /waffle-commons/async/.git
+        read_only: true
+      - type: bind
+        source: ../telemetry/.git
+        target: /waffle-commons/telemetry/.git
+        read_only: true
+      - type: bind
+        source: ../telemetry-otel/.git
+        target: /waffle-commons/telemetry-otel/.git
+        read_only: true
       # Monte le Caddyfile pour la configuration du serveur.
       - ./docker/frankenphp/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       # Monte la configuration Starship pour le bash.
