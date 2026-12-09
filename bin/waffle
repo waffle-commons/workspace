@@ -173,15 +173,16 @@ $app->add(command: new MakeMigrationCommand(
     migrationsPath: $config->getString(key: 'waffle.database.migrations_path') ?? 'migrations',
 ));
 
-// Commandes de compilation AOT (AXE 1 / RFC-019). `container:compile` lit la carte
-// de définitions du conteneur *concret* (réflexion sur la propriété `definitions`)
-// et émet une classe CompiledContainer sans réflexion ; `route:compile` sérialise
-// la table de routage découverte. Au boot avec WAFFLE_AOT=1, le kernel charge ces
-// artefacts (chemins par défaut : var/cache/CompiledContainer.php et
-// var/cache/routes.trie.php) et court-circuite la découverte par réflexion sur le
-// chemin chaud. Le conteneur est verrouillé d'abord pour refléter l'état figé du
-// runtime ; on passe le conteneur concret (et non le SecureContainer décoré) car
-// le compilateur inspecte sa propriété `definitions`.
+// Commandes de compilation AOT (AXE 1 / RFC-019). `container:compile` lit les
+// définitions par nom de classe du conteneur (`classDefinitions()`, contrat
+// CompilableContainerInterface) et émet une classe CompiledContainer sans
+// réflexion ; `route:compile` sérialise la table de routage découverte. Au boot
+// avec WAFFLE_AOT=1, le kernel charge ces artefacts (chemins par défaut :
+// var/cache/CompiledContainer.php et var/cache/routes.trie.php) et court-circuite
+// la découverte par réflexion sur le chemin chaud. Le conteneur est verrouillé
+// d'abord pour refléter l'état figé du runtime. Un artefact compilé avant la
+// 0.1.0-beta8 déclare `get(): mixed` et ne se charge plus : régénérez les deux
+// artefacts après chaque mise à jour du framework.
 $container->lock();
 $app->add(command: new ContainerCompileCommand(container: $container));
 $app->add(command: new RouteCompileCommand(router: $router->boot(container: $secureContainer)));
