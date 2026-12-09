@@ -8,7 +8,6 @@ use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
 use Waffle\Commons\Contracts\Async\TaskRunnerInterface;
 use Waffle\Commons\Contracts\Core\KernelInterface;
-use Waffle\Commons\Contracts\Reactive\BroadcastBufferInterface;
 use Waffle\Commons\Http\Factory\ServerRequestFactory;
 use Workspace\Factory\AppKernelFactory;
 
@@ -20,8 +19,8 @@ use Workspace\Factory\AppKernelFactory;
  *
  * Le scan de conformité stricte refuse le démarrage si un service partagé garde
  * un état mutable sans implémenter ResettableInterface : ce test prouve donc que
- * le tampon de diffusion (AXE 3) et le runner de tâches différées (AXE 2) sont
- * resettables, et que reset() les vide proprement entre deux boucles worker.
+ * le runner de tâches différées (AXE 2) est resettable, et que reset() le vide
+ * proprement entre deux boucles worker.
  */
 final class KernelBootTest extends TestCase
 {
@@ -53,35 +52,15 @@ final class KernelBootTest extends TestCase
         static::assertInstanceOf(KernelInterface::class, $kernel);
     }
 
-    public function testNewlyRegisteredServicesAreResettable(): void
+    public function testDeferredTaskRunnerIsResettable(): void
     {
-        // Les deux services porteurs d'état à portée requête DOIVENT être
-        // resettables (sinon le scan DIAG-02 ci-dessus aurait déjà échoué) ;
-        // on documente l'invariant explicitement.
-        static::assertInstanceOf(
-            \Waffle\Commons\Contracts\Service\ResettableInterface::class,
-            new \Waffle\Reactive\RequestBroadcastBuffer(),
-        );
-        static::assertContainsOnlyInstancesOf(BroadcastBufferInterface::class, [new \Waffle\Reactive\RequestBroadcastBuffer()]);
-        static::assertInstanceOf(TaskRunnerInterface::class, new \Waffle\Commons\Async\DeferredTaskRunner());
-    }
+        // Le service porteur d'état à portée requête DOIT être resettable (sinon
+        // le scan DIAG-02 ci-dessus aurait déjà échoué) ; on documente
+        // l'invariant explicitement.
+        $runner = new \Waffle\Commons\Async\DeferredTaskRunner();
 
-    public function testReactiveDemoRouteReturnsNon5xx(): void
-    {
-        $kernel = $this->createKernel();
-
-        // Hôte de confiance (app.yaml) pour franchir le TrustedHostMiddleware ;
-        // aucune en-tête Origin ⇒ même origine, CORS laisse passer.
-        $request = new ServerRequestFactory()
-            ->createServerRequest('GET', 'http://localhost/reactive/order')
-            ->withHeader('Host', 'localhost');
-
-        $response = $kernel->handle($request);
-
-        $this->assertNon5xx($response);
-        // La réponse expose le statut final ; les mutations elles-mêmes sont
-        // diffusées sur le canal `orders` au flush SSE post-réponse.
-        static::assertStringContainsString('delivered', (string) $response->getBody());
+        static::assertInstanceOf(\Waffle\Commons\Contracts\Service\ResettableInterface::class, $runner);
+        static::assertInstanceOf(TaskRunnerInterface::class, $runner);
     }
 
     public function testDeferredDemoRouteReturnsNon5xx(): void

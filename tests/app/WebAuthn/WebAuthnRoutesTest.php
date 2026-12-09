@@ -6,9 +6,9 @@ namespace WorkspaceTests\WebAuthn;
 
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
-use Waffle\Commons\Auth\WebAuthn\WebAuthnAuthenticator;
 use Waffle\Commons\Auth\WebAuthn\WebAuthnCeremony;
 use Waffle\Commons\Cache\Adapter\ArrayCache;
+use Waffle\Commons\Contracts\Auth\Constant as AuthConstant;
 use Waffle\Commons\Contracts\Constant\Constant;
 use Waffle\Commons\Contracts\Core\KernelInterface;
 use Waffle\Commons\Http\Factory\ServerRequestFactory;
@@ -117,7 +117,7 @@ final class WebAuthnRoutesTest extends TestCase
         $response = self::post(
             $kernel,
             '/webauthn/register/finish',
-            [WebAuthnAuthenticator::CEREMONY_HEADER => '0123456789abcdef0123456789abcdef'],
+            [AuthConstant::WEBAUTHN_CEREMONY_HEADER => '0123456789abcdef0123456789abcdef'],
             '{"id":"inconnu"}',
         );
 

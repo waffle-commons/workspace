@@ -10,6 +10,7 @@ use Psr\Http\Message\ServerRequestInterface;
 use Waffle\Commons\Auth\WebAuthn\WebAuthnAuthenticator;
 use Waffle\Commons\Auth\WebAuthn\WebAuthnCeremony;
 use Waffle\Commons\Auth\WebAuthn\WebAuthnUser;
+use Waffle\Commons\Contracts\Auth\Constant as AuthConstant;
 use Waffle\Commons\Contracts\Auth\WebAuthn\Exception\InvalidWebAuthnRegistrationExceptionInterface;
 use Waffle\Commons\Contracts\Routing\Attribute\Route;
 use Waffle\Commons\Contracts\Routing\Constant as Routing;
@@ -43,7 +44,7 @@ use function random_bytes;
  *
  * Chaque cérémonie a son propre en-tête : l'enrôlement voyage dans
  * {@see self::REGISTRATION_HEADER}, la connexion dans
- * {@see WebAuthnAuthenticator::CEREMONY_HEADER}. Le pont d'authentification passe
+ * {@see AuthConstant::WEBAUTHN_CEREMONY_HEADER}. Le pont d'authentification passe
  * avant le routage et prend toute requête qui porte l'en-tête de connexion : la fin
  * d'enrôlement ne doit donc jamais le porter, sans quoi elle n'atteindrait pas ce
  * contrôleur.
@@ -134,7 +135,7 @@ final class WebAuthnDemoController extends BaseController
      *
      * Les options émises sont gardées dans le magasin de défis partagé, à usage
      * unique, sous un identifiant de cérémonie opaque ; le navigateur le renvoie dans
-     * l'en-tête {@see WebAuthnAuthenticator::CEREMONY_HEADER} avec son assertion, que
+     * l'en-tête {@see AuthConstant::WEBAUTHN_CEREMONY_HEADER} avec son assertion, que
      * le {@see WebAuthnAuthenticator} rejoue, sur n'importe quel worker.
      *
      * @throws RenderingException
@@ -155,7 +156,7 @@ final class WebAuthnDemoController extends BaseController
             'ceremony_id' => $ceremonyId,
             'publicKey' => $options->toArray(),
             'note' =>
-                'Renvoyez l\'assertion avec l\'en-tête ' . WebAuthnAuthenticator::CEREMONY_HEADER . ': <ceremony_id>.',
+                'Renvoyez l\'assertion avec l\'en-tête ' . AuthConstant::WEBAUTHN_CEREMONY_HEADER . ': <ceremony_id>.',
         ]);
     }
 }

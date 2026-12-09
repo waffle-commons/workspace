@@ -12,7 +12,6 @@ use Waffle\Commons\Contracts\Routing\Constant as Routing;
 use Waffle\Commons\Contracts\Security\Attribute\PublicAccess;
 use Waffle\Commons\Contracts\Security\Attribute\Voter;
 use Waffle\Commons\Contracts\Security\Csrf\Attribute\RequiresCsrfToken;
-use Waffle\Commons\Routing\Attribute\Argument;
 use Waffle\Core\BaseController;
 use Waffle\Exception\RenderingException;
 use Workspace\Dto\HelloInput;
@@ -52,9 +51,7 @@ final class HomeController extends BaseController
      *
      * @throws RenderingException
      */
-    #[Route(path: 'hello/{name}', methods: [Routing::METHOD_GET], name: 'hello', arguments: [
-        new Argument(classType: 'string', paramName: 'name', required: false),
-    ])]
+    #[Route(path: 'hello/{name}', methods: [Routing::METHOD_GET], name: 'hello')]
     #[Voter(name: RestrictedAccess::class)]
     public function hello(HomeService $service, string $name): ResponseInterface
     {

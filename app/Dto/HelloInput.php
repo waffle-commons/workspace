@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Workspace\Dto;
 
 use Waffle\Commons\Contracts\Attribute\Dto;
-use Waffle\Exception\ValidationException;
+use Waffle\Commons\Utils\Exception\ValidationException;
 
 /**
  * DTO d'entrée pour l'endpoint de salutation (POST /greet).
@@ -17,8 +17,9 @@ use Waffle\Exception\ValidationException;
  * La validation est portée nativement par un PHP 8.5 **Property Hook** — il n'y
  * a *aucune* dépendance à une bibliothèque de validation tierce, parce que la
  * validation est une logique de domaine qui appartient à la valeur elle-même.
- * Une valeur rejetée lève une exception que le JsonErrorRenderer transforme en
- * réponse RFC 7807 « 422 Unprocessable Entity ».
+ * Une valeur rejetée lève la `ValidationException` des utilitaires (elle
+ * implémente le contrat `ValidationExceptionInterface`), que le JsonErrorRenderer
+ * transforme en réponse RFC 7807 « 422 Unprocessable Entity ».
  *
  * La classe n'est volontairement pas `readonly` : PHP interdit un hook `set` sur
  * une propriété `readonly`. L'immuabilité externe est donc exprimée par la

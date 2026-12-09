@@ -21,7 +21,7 @@ use Workspace\Dto\GreetedResource;
 class RestrictedAccess implements VoterInterface
 {
     #[\Override]
-    public function decide(SecurityContextInterface $ctx, mixed $subject = null): bool
+    public function decide(SecurityContextInterface $ctx, ?object $subject = null): bool
     {
         // Pas de ressource résolue, ou ressource non réservée : accès ouvert —
         // le voter ne durcit que la règle de propriété objet.

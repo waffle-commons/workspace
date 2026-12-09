@@ -34,7 +34,7 @@ use Workspace\Dto\GreetedResource;
 final readonly class DemoSubjectResolver implements SubjectResolverInterface
 {
     #[\Override]
-    public function resolve(ServerRequestInterface $request): mixed
+    public function resolve(ServerRequestInterface $request): ?GreetedResource
     {
         // Seule la route de démo GET /hello/{name} expose une ressource
         // « possédée » ; toute autre route vote sur la requête brute (null).

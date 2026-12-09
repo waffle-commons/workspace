@@ -45,7 +45,6 @@ use Waffle\Commons\Contracts\Data\Connection\RelationalConnectionPoolInterface;
 use Waffle\Commons\Contracts\Data\Migration\MigrationRunnerInterface;
 use Waffle\Commons\Contracts\Enum\Failsafe;
 use Waffle\Commons\Contracts\Handler\ArgumentResolverInterface;
-use Waffle\Commons\Contracts\Reactive\BroadcastBufferInterface;
 use Waffle\Commons\Contracts\Security\Csrf\CsrfTokenManagerInterface;
 use Waffle\Commons\Contracts\Serializer\DtoSerializerInterface;
 use Waffle\Commons\Contracts\Service\ReflectionServiceInterface;
@@ -90,14 +89,11 @@ use Waffle\Commons\Telemetry\Middleware\TracingMiddleware;
 use Waffle\Commons\TelemetryOtel\Factory\OtelTracerFactory;
 use Waffle\Commons\TelemetryOtel\Propagation\W3CTraceContextPropagator;
 use Waffle\Commons\Utils\Validation\AssertValidator;
-use Waffle\Event\Listener\BroadcastFlushListener;
 use Waffle\Event\Listener\DeferredTaskFlushListener;
 use Waffle\Event\Listener\OrphanedConnectionListener;
 use Waffle\Event\TerminateEvent;
 use Waffle\Handler\ControllerArgumentResolver;
 use Waffle\Handler\ControllerDispatcher;
-use Waffle\Reactive\RequestBroadcastBuffer;
-use Waffle\Reactive\Sse\SseBroadcastTransport;
 use Waffle\Service\ReflectionService;
 use Workspace\Discovery\EventListenerDiscovery;
 use Workspace\Kernel;
@@ -536,31 +532,10 @@ final class AppKernelFactory
             new CircuitObservers($eventDispatcher, $metricsRegistry, $kernelLogger),
         );
 
-        // 5c. AXE 3 (REACTIVE-01) : tampon de diffusion à portée requête + transport
-        //     SSE. Les write-hooks `#[Broadcast]` y enregistrent les mutations SANS
-        //     I/O ; le BroadcastFlushListener draine et pousse en fin de requête. Le
-        //     tampon est enregistré sous son contrat (resettable ⇒ vidé par
-        //     Container::reset() à chaque boucle worker) pour que les contrôleurs et
-        //     les DTO mutables l'injectent. Le sink SSE écrit sur stderr — la sortie
-        //     conteneur sert de collecteur de démo (`docker logs`).
-        $broadcastBuffer = new RequestBroadcastBuffer();
-        $container->set(BroadcastBufferInterface::class, $broadcastBuffer);
-        $broadcastLogger = new StreamLogger(channel: LogChannel::APP);
-        $broadcastTransport = new SseBroadcastTransport(sink: static function (string $frame) use (
-            $broadcastLogger,
-        ): void {
-            $broadcastLogger->info('Trame SSE diffusée : {frame}', ['frame' => $frame]);
-        });
-        $listenerProvider->addListener(
-            TerminateEvent::class,
-            new BroadcastFlushListener($broadcastBuffer, $broadcastTransport, $broadcastLogger),
-        );
-
         // 5d. AXE 2 (ASYNC-01) : runner de tâches différées (finish-request). Les
         //     contrôleurs y diffèrent du travail court post-réponse sous un budget
-        //     borné ; le DeferredTaskFlushListener les draine sur TerminateEvent —
-        //     APRÈS le flush de diffusion (le temps réel est plus sensible à la
-        //     latence). Le runner porte l'unique état à portée requête (sa file) et
+        //     borné ; le DeferredTaskFlushListener les draine sur TerminateEvent.
+        //     Le runner porte l'unique état à portée requête (sa file) et
         //     implémente ResettableInterface : il est enregistré sous son contrat et
         //     vidé à chaque boucle worker.
         $taskRunner = new DeferredTaskRunner(

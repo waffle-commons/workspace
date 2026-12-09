@@ -28,7 +28,7 @@
         "waffle-commons/waffle": "1.0.0-dev",
         "waffle-commons/telemetry": "1.0.0-dev",
         "waffle-commons/telemetry-otel": "1.0.0-dev",
-        "web-auth/webauthn-lib": "^5.3.13",
+        "web-auth/webauthn-lib": "^5.3.18",
         "waffle-commons/openapi": "1.0.0-dev",
         "waffle-commons/serializer": "1.0.0-dev",
         "waffle-commons/queue": "1.0.0-dev"

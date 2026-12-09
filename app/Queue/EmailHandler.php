@@ -19,8 +19,11 @@ use function sprintf;
  * envoi qui échoue est retenté puis, en dernier recours, conservé parmi les
  * messages en échec.
  *
- * Un message peut être livré plus d'une fois : un vrai transport dédoublonne sur
- * `$envelope->id`.
+ * Un message peut être livré plus d'une fois, et `MailerInterface::send()` n'est
+ * pas idempotent : c'est au gestionnaire de dédoublonner, sur `$envelope->id`,
+ * que le service d'envoi ne voit jamais. Ce gestionnaire de démonstration ne
+ * dédoublonne pas ; une vraie application retient dans un stockage partagé les
+ * identifiants déjà envoyés et ignore un message déjà vu.
  */
 final readonly class EmailHandler implements MessageHandlerInterface
 {
