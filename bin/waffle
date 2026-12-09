@@ -66,6 +66,7 @@ use Waffle\Commons\Security\Container\SecureContainer;
 use Waffle\Commons\Security\Security;
 use Waffle\Commons\Serializer\Command\CompileCommand;
 use Waffle\Commons\Utils\Clock\SystemClock;
+use Workspace\Command\BenchEnqueueCommand;
 use Workspace\Factory\AppKernelFactory;
 use Workspace\Factory\RedisPoolFactory;
 use Workspace\Mailer\LogMailer;
@@ -238,14 +239,15 @@ $failedStore = new RedisFailedMessageStore(
     prefix: $queuePrefix,
     observers: $queueObservers,
 );
+$queue = new RedisStreamsQueue(
+    pool: $queuePool,
+    codec: $codec,
+    clock: $clock,
+    options: new StreamOptions(consumer: gethostname() ?: 'waffle', prefix: $queuePrefix),
+    observers: $queueObservers,
+);
 $app->add(command: new QueueWorkCommand(
-    consumer: new RedisStreamsQueue(
-        pool: $queuePool,
-        codec: $codec,
-        clock: $clock,
-        options: new StreamOptions(consumer: gethostname() ?: 'waffle', prefix: $queuePrefix),
-        observers: $queueObservers,
-    ),
+    consumer: $queue,
     failed: $failedStore,
     handlers: $messageHandlers,
     resettable: $container,
@@ -254,5 +256,8 @@ $app->add(command: new QueueWorkCommand(
 ));
 // Les lettres mortes : `queue:failed` les liste (sans leur contenu), en retire une ou les purge.
 $app->add(command: new QueueFailedCommand(failed: $failedStore));
+// Le producteur du soak de 72 h ([STAB-01], bench/soak/) : des courriels à débit fixe, pour que `queue:work`
+// travaille pendant toute la campagne (aucune route du workspace ne met de message en file).
+$app->add(command: new BenchEnqueueCommand(dispatcher: $queue));
 
 exit($app->run());
