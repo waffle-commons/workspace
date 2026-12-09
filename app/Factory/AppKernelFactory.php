@@ -431,16 +431,22 @@ final class AppKernelFactory
             $streamFactory,
         ));
         $stack->add(middleware: new TracingMiddleware($tracer, $metricsRegistry, $tracePropagator));
+        // Le même gestionnaire d'erreurs, juste à l'intérieur du traçage : une exception de
+        // l'application (400 d'hôte, 401, 403, 404, 422, 429…) y devient la réponse que reçoit
+        // le client, et le TracingMiddleware compte ce statut. Sans lui, l'exception le
+        // traverserait et serait comptée 500 dans waffle_http_requests_total (le statut se décide
+        // dans le renderer). Celui du haut de pile garde les pannes des middlewares extérieurs.
+        $stack->add(middleware: $errorHandler);
 
         // 5a. Allow-list des hôtes — première barrière exécutable du pipeline,
-        // alimentée par `waffle.trusted_hosts` (app.yaml). L'ErrorHandler reste
-        // « prepend »-é au-dessus, à dessein : il transforme un rejet d'hôte
-        // malformé en réponse JSON 400 propre plutôt qu'en erreur fatale.
+        // alimentée par `waffle.trusted_hosts` (app.yaml). Le gestionnaire d'erreurs
+        // intérieur la précède, à dessein : il transforme un rejet d'hôte malformé en
+        // réponse JSON 400 propre plutôt qu'en erreur fatale.
         // Ordre canonique : SecureHeaders → ErrorHandler → Metrics → RateLimit (sonde)
-        // → Probe → Tracing → TrustedHost → Cors → AnonymousSession → RateLimit
-        // (pré-auth) → Authentication → RateLimit → Routing → Csrf → Security →
-        // Transaction → Dispatcher. Hors dev et test, une liste vide refuse le
-        // démarrage (S-A02-03).
+        // → Probe → Tracing → ErrorHandler (intérieur) → TrustedHost → Cors →
+        // AnonymousSession → RateLimit (pré-auth) → Authentication → RateLimit → Routing
+        // → Csrf → Security → Transaction → Dispatcher. Hors dev et test, une liste vide
+        // refuse le démarrage (S-A02-03).
         $stack->add(middleware: self::trustedHostMiddleware($trustedHosts, $env));
 
         // 5a-cors. CORS fail-closed (SEC-04) — doit précéder le routage pour
