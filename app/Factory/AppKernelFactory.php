@@ -117,6 +117,20 @@ final class AppKernelFactory
     public const array LEGACY_BACKEND_CREDENTIAL_HOSTS = ['http://legacy-backend:80'];
 
     /**
+     * Le traceur de connexions hors dev : `WAFFLE_CONNECTION_TRACKER=1` dans l'environnement du processus.
+     *
+     * Réservé au soak de 72 h ([STAB-01]) sur l'image de production : un handle PDO non rendu au pool laisse
+     * alors l'avertissement « Orphaned connection » dans les journaux, que le soak compte. Son surcoût est
+     * mesuré et consigné avec chaque campagne. Absent ou faux par défaut.
+     */
+    public static function connectionTrackerEnabled(): bool
+    {
+        $value = getenv('WAFFLE_CONNECTION_TRACKER');
+
+        return $value !== false && filter_var($value, FILTER_VALIDATE_BOOL);
+    }
+
+    /**
      * Construit le Kernel entièrement assemblé.
      */
     public static function create(string $env = Constant::ENV_PROD, bool $debug = false): KernelInterface
@@ -141,10 +155,12 @@ final class AppKernelFactory
 
         $isDev = $env === Constant::ENV_DEV;
 
-        // DIAG-03 (dev) : registre des connexions ouvertes à portée requête. Injecté
-        // dans les propriétaires de connexions (pool PDO, Redis, flux) et inspecté
-        // par OrphanedConnectionListener en fin de requête. Null en prod ⇒ aucun coût.
-        $connectionTracker = $isDev ? new ConnectionTracker() : null;
+        // DIAG-03 : registre des connexions ouvertes à portée requête. Injecté dans les
+        // propriétaires de connexions (pool PDO, Redis, flux) et inspecté par
+        // OrphanedConnectionListener en fin de requête. Toujours en dev ; ailleurs
+        // seulement sur demande (WAFFLE_CONNECTION_TRACKER, le soak [STAB-01]). Null
+        // sinon ⇒ aucun coût.
+        $connectionTracker = $isDev || self::connectionTrackerEnabled() ? new ConnectionTracker() : null;
 
         // 1. Instanciation du Container concret (paquet waffle-commons/container).
         // DIAG-02 (dev) : lock() refuse de démarrer si un service partagé garde un

@@ -1,0 +1,22 @@
+# Contexte de l'image de production (docker/prod/Dockerfile) : la racine d'un export propre du monorepo.
+# L'export ne contient déjà aucun de ces chemins ; cette liste protège une construction lancée par erreur
+# depuis l'arbre de travail (plan beta8, notes de la vague 4 : les chemins interdits).
+.scratch/
+project_system/
+contributions/
+tmp/
+**/.env*
+**/*.jks
+**/vendor/
+**/.git
+**/var/
+# Ce que l'image n'utilise pas.
+academy/
+documentation/
+docs/
+skeleton/
+component-template/
+bench/
+workspace/tests/
+workspace/graphify-out/
+**/node_modules/

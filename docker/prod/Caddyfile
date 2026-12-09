@@ -1,0 +1,51 @@
+#
+# Workspace — Caddyfile de l'image de PRODUCTION (docker/prod/Dockerfile). Celui du squelette, plus les
+# métriques de Caddy et de FrankenPHP : le soak lit sur l'API d'administration (127.0.0.1:2019, jamais
+# publiée) les redémarrages et les plantages de workers, qui remettent la mémoire d'un worker à zéro.
+#
+{
+	frankenphp {
+		# `worker ./public/index.php [nombre]` : le soak fixe le nombre de workers par FRANKENPHP_CONFIG.
+		{$FRANKENPHP_CONFIG}
+	}
+	order php_server before file_server
+	metrics
+
+	# Arrêt gracieux (OPS-02, RFC-023 §5.1) : sur SIGTERM, Caddy laisse `grace_period` aux requêtes en cours.
+	# /readyz passe à 503 dès l'arrêt (bloc @drainage) ; le délai de l'orchestrateur doit dépasser
+	# shutdown_delay + grace_period.
+	shutdown_delay {$CADDY_SHUTDOWN_DELAY:0s}
+	grace_period {$CADDY_GRACE_PERIOD:25s}
+
+	servers {
+		timeouts {
+			read_header {$CADDY_READ_HEADER_TIMEOUT:10s}
+			read_body {$CADDY_READ_BODY_TIMEOUT:30s}
+			idle {$CADDY_IDLE_TIMEOUT:2m}
+		}
+	}
+}
+
+{$SERVER_NAME::80} {
+	root * public/
+	encode zstd gzip
+
+	request_body {
+		max_size {$CADDY_MAX_BODY_SIZE:16MiB}
+	}
+
+	@drainage {
+		path /readyz
+		vars {http.shutting_down} true
+	}
+	handle @drainage {
+		header Content-Type application/json
+		header Cache-Control no-store
+		respond `{"status":"unavailable"}` 503
+	}
+
+	php_server {
+		resolve_root_symlink
+	}
+	file_server
+}

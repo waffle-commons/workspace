@@ -249,3 +249,7 @@ waffle:
     tcp_user_timeout_ms: '%env(DB_TCP_USER_TIMEOUT_MS)%'
     migrations_path: 'migrations'
 
+  # Routes de mesure (/bench/*, SPK-01) : fermées. config/app_bench.yaml les ouvre pour les piles mesurées
+  # (APP_ENV=bench) ; chaque paramètre y est borné (BenchDeferralController).
+  bench:
+    routes: false

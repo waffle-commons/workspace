@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Waffle\Commons\Config\Exception\InvalidConfigurationException;
 use Waffle\Commons\Contracts\Core\KernelInterface;
+use Waffle\Commons\Contracts\Data\Connection\ConnectionTrackerInterface;
 use Workspace\Factory\AppKernelFactory;
 
 /**
@@ -37,8 +38,47 @@ final class AppKernelFactoryTest extends TestCase
         putenv('APP_SECRET');
         putenv('WAFFLE_CSRF_SECRET');
         putenv('WAFFLE_AUTH_SECRET');
+        putenv('WAFFLE_CONNECTION_TRACKER');
 
         parent::tearDown();
+    }
+
+    /** Le traceur de connexions du soak [STAB-01] : seulement sur une valeur vraie, absent par défaut. */
+    #[DataProvider('trackerSwitch')]
+    public function testLeTraceurDeConnexionsSuitWaffleConnectionTracker(?string $value, bool $expected): void
+    {
+        putenv($value === null ? 'WAFFLE_CONNECTION_TRACKER' : 'WAFFLE_CONNECTION_TRACKER=' . $value);
+
+        static::assertSame($expected, AppKernelFactory::connectionTrackerEnabled());
+    }
+
+    /**
+     * @return iterable<string, array{0: ?string, 1: bool}>
+     */
+    public static function trackerSwitch(): iterable
+    {
+        yield 'absent' => [null, false];
+        yield 'vide' => ['', false];
+        yield '0' => ['0', false];
+        yield 'off' => ['off', false];
+        yield '1' => ['1', true];
+        yield 'true' => ['true', true];
+        yield 'on' => ['on', true];
+    }
+
+    /** En production, le traceur n'est enregistré que si le soak le demande. */
+    public function testEnProductionLeTraceurNEstEnregistreQueSurDemande(): void
+    {
+        putenv('APP_SECRET=' . bin2hex(random_bytes(32)));
+        putenv('WAFFLE_AUTH_SECRET=' . bin2hex(random_bytes(32)));
+        putenv('WAFFLE_CSRF_SECRET=');
+
+        $without = AppKernelFactory::create(env: 'prod', debug: false);
+        putenv('WAFFLE_CONNECTION_TRACKER=1');
+        $with = AppKernelFactory::create(env: 'prod', debug: false);
+
+        static::assertFalse($without->container->has(ConnectionTrackerInterface::class));
+        static::assertTrue($with->container->has(ConnectionTrackerInterface::class));
     }
 
     public function testProdWithDebugTrueThrowsFailClosed(): void
