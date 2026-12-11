@@ -127,6 +127,8 @@ When integration-testing changes to the `config` package or to `AppKernelFactory
 
 > **Auth secrets.** `workspace/.env.example` ships `WAFFLE_AUTH_SECRET` (the RFC-021 bridge HMAC secret — shared with the `legacy-backend` monolith via `docker-compose.yml` so it can verify assertions) and `WAFFLE_DEMO_API_KEY` (the demo `X-Api-Key` service account, empty by default: the scheme stays off until you generate a key). Both are consumed by `waffle.auth.*` in `config/app.yaml`; the committed values are placeholders the key rule refuses, so dev and test fall back to a random secret and production refuses to boot.
 
+> **Logs.** Every logger of the application comes from `Workspace\Factory\LoggerFactory`: it writes to standard error (what Docker collects), or to the stream or file that `WAFFLE_LOG_STREAM` names in the process environment (not in `.env`); a relative path starts at the workspace root. During the tests, `phpunit.xml` points it at `var/log/test.log`, emptied at each run, so the negative tests no longer bury PHPUnit's output; `WAFFLE_LOG_STREAM=php://stderr vendor/bin/phpunit` shows them again.
+
 ### Bridge interop
 
 Sharing `WAFFLE_AUTH_SECRET` is not enough for another service of the bridge to verify the workspace's assertions and tokens: the workspace never signs with the secret itself, only with the keys it derives from it (`Workspace\Factory\SecretFactory::authKeys()`), the same keys the skeleton derives from the same root. A peer that signs or verifies with the raw secret, as a service on the plain `waffle-commons/auth` library does, rejects them, and the workspace rejects its assertions. Each peer must either:

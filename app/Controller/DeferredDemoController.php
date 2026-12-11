@@ -10,10 +10,10 @@ use Waffle\Commons\Contracts\Routing\Attribute\Route;
 use Waffle\Commons\Contracts\Routing\Constant as Routing;
 use Waffle\Commons\Contracts\Security\Attribute\PublicAccess;
 use Waffle\Commons\Log\Channel\LogChannel;
-use Waffle\Commons\Log\StreamLogger;
 use Waffle\Core\BaseController;
 use Waffle\Exception\RenderingException;
 use Workspace\Async\LoggingDeferredTask;
+use Workspace\Factory\LoggerFactory;
 
 /**
  * Vitrine de la déferralisation post-réponse (AXE 2 / ASYNC-01).
@@ -42,7 +42,7 @@ final class DeferredDemoController extends BaseController
     {
         // Logger dédié au canal applicatif : la sortie de la tâche apparaît dans
         // `docker logs` APRÈS la réponse, preuve du modèle finish-request.
-        $logger = new StreamLogger(channel: LogChannel::APP);
+        $logger = LoggerFactory::create(LogChannel::APP);
 
         $runner->defer(new LoggingDeferredTask($logger, 'ORD-4242'));
         $runner->defer(new LoggingDeferredTask($logger, 'webhook-notify'));

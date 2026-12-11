@@ -67,7 +67,6 @@ use Waffle\Commons\HttpClient\Client;
 use Waffle\Commons\HttpClient\Resilience\CircuitObservers;
 use Waffle\Commons\HttpClient\Security\SsrfGuard;
 use Waffle\Commons\Log\Channel\LogChannel;
-use Waffle\Commons\Log\StreamLogger;
 use Waffle\Commons\Pipeline\CoreRoutingMiddleware;
 use Waffle\Commons\Pipeline\Middleware\SecureHeadersMiddleware;
 use Waffle\Commons\Pipeline\Middleware\TrustedHostMiddleware;
@@ -236,7 +235,7 @@ final class AppKernelFactory
         // défaut dérive d'APP_SECRET (SecretFactory::csrf()) ; sans l'un ni l'autre,
         // la production refuse de démarrer. Hors production, un secret que la règle
         // KeyMaterial refuse est ignoré, annoncé sur le canal SECURITY (S-A04-07).
-        $secretLogger = new StreamLogger(channel: LogChannel::SECURITY);
+        $secretLogger = LoggerFactory::create(LogChannel::SECURITY);
         $csrfTokenManager = new CsrfTokenManager(secret: SecretFactory::csrf($config, $env, $secretLogger));
         $container->set(CsrfTokenManagerInterface::class, $csrfTokenManager);
 
@@ -330,7 +329,7 @@ final class AppKernelFactory
             $container,
             $config,
             $rawCache,
-            new StreamLogger(channel: LogChannel::SECURITY),
+            LoggerFactory::create(LogChannel::SECURITY),
             $env,
         );
 
@@ -381,7 +380,7 @@ final class AppKernelFactory
         // Il doit être PREPEND-é pour capter les erreurs de tous les middlewares
         // suivants (Routing, Security, Dispatcher).
         $errorRenderer = new JsonErrorRenderer($responseFactory, $debug);
-        $errorLogger = new StreamLogger();
+        $errorLogger = LoggerFactory::create();
         $errorHandler = new ErrorHandlerMiddleware(renderer: $errorRenderer, logger: $errorLogger);
 
         $stack->prepend(middleware: $errorHandler);
@@ -420,7 +419,7 @@ final class AppKernelFactory
         // CsrfMiddleware et SecurityMiddleware — les échecs d'autorisation convergent
         // vers la même piste d'audit (IP + raison), au lieu de finir en CRITICAL non
         // différencié sur le canal générique app.
-        $secureLogger = new StreamLogger(channel: LogChannel::SECURITY);
+        $secureLogger = LoggerFactory::create(LogChannel::SECURITY);
 
         // 5w-bis. Seau de /readyz (S-A02-09) : chaque sonde interroge la base, et
         //     RFC-023 interdit d'en cacher le résultat ; compté par IP, juste devant les
@@ -537,7 +536,7 @@ final class AppKernelFactory
 
         // 6. Logger du kernel. Le kernel lui-même est construit plus bas (étape 9),
         //    une fois tous ses collaborateurs prêts — injection par constructeur (ARCH-03).
-        $kernelLogger = new StreamLogger(channel: LogChannel::CORE);
+        $kernelLogger = LoggerFactory::create(LogChannel::CORE);
 
         // 5b-bis. Résilience sortante (NET-02/03, RFC-024 §3.3) : les clients sortants
         //     enregistrés sont RetryingClient(CircuitBreakerClient(…)) — reprises bornées
@@ -562,7 +561,7 @@ final class AppKernelFactory
         //     vidé à chaque boucle worker.
         $taskRunner = new DeferredTaskRunner(
             budget: DeferredTaskRunner::DEFAULT_BUDGET,
-            logger: new StreamLogger(channel: LogChannel::APP),
+            logger: LoggerFactory::create(LogChannel::APP),
         );
         $container->set(TaskRunnerInterface::class, $taskRunner);
         $listenerProvider->addListener(
@@ -666,7 +665,7 @@ final class AppKernelFactory
         try {
             return new Config(configDir: $configDir, environment: $env, env: $envRegistry);
         } catch (InvalidConfigurationException $e) {
-            new StreamLogger(channel: LogChannel::CORE)->critical('Configuration failed to load.', [
+            LoggerFactory::create(LogChannel::CORE)->critical('Configuration failed to load.', [
                 'exception' => $e->getMessage(),
                 'env' => $env,
             ]);

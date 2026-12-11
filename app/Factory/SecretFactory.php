@@ -11,7 +11,6 @@ use Waffle\Commons\Contracts\Config\ConfigInterface;
 use Waffle\Commons\Contracts\Constant\Constant;
 use Waffle\Commons\Contracts\Security\Csrf\Constant as CsrfConstant;
 use Waffle\Commons\Log\Channel\LogChannel;
-use Waffle\Commons\Log\StreamLogger;
 use Waffle\Commons\Utils\Security\KeyMaterial;
 
 /**
@@ -298,7 +297,7 @@ final class SecretFactory
             throw new RuntimeException('Démarrage refusé en production : ' . $message);
         }
 
-        ($logger ?? new StreamLogger(channel: LogChannel::SECURITY))->warning($message
+        ($logger ?? LoggerFactory::create(LogChannel::SECURITY))->warning($message
         . ' Hors production, les clés sont gardées.');
     }
 
@@ -336,7 +335,7 @@ final class SecretFactory
             ));
         }
 
-        ($logger ?? new StreamLogger(channel: LogChannel::SECURITY))->warning(sprintf(
+        ($logger ?? LoggerFactory::create(LogChannel::SECURITY))->warning(sprintf(
             '%s est ignoré hors production : il faut %s. Un secret de repli le remplace ; '
             . 'générez-le au hasard : openssl rand -hex 32.',
             $envKey,

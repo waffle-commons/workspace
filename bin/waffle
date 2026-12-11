@@ -49,7 +49,6 @@ use Waffle\Commons\Data\Migration\MigrationRunner;
 use Waffle\Commons\Data\Query\Query;
 use Waffle\Commons\Data\Warmup\QueryWarmer;
 use Waffle\Commons\Log\Channel\LogChannel;
-use Waffle\Commons\Log\StreamLogger;
 use Waffle\Commons\OpenApi\Command\GenerateCommand;
 use Waffle\Commons\Queue\Envelope\EnvelopeCodec;
 use Waffle\Commons\Queue\QueueObservers;
@@ -68,6 +67,7 @@ use Waffle\Commons\Serializer\Command\CompileCommand;
 use Waffle\Commons\Utils\Clock\SystemClock;
 use Workspace\Command\BenchEnqueueCommand;
 use Workspace\Factory\AppKernelFactory;
+use Workspace\Factory\LoggerFactory;
 use Workspace\Factory\RedisPoolFactory;
 use Workspace\Mailer\LogMailer;
 use Workspace\Queue\EmailHandler;
@@ -203,7 +203,7 @@ $app->add(command: new CompileCommand());
 // consommateur est celui de l'hôte (un par conteneur), pas celui du processus : Redis
 // garde chaque nom dans le groupe jusqu'à sa suppression, et le worker se recycle
 // souvent. Un courriel (`Email`, QUEUE-03) part ainsi en tâche de fond.
-$workerLogger = new StreamLogger(channel: LogChannel::APP);
+$workerLogger = LoggerFactory::create(LogChannel::APP);
 $clock = new SystemClock();
 $messageHandlers = [new EmailHandler(new LogMailer($workerLogger))];
 // La clé de signature (S-B2-02) : vide, les enveloppes ne sont pas signées.

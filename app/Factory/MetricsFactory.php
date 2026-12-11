@@ -14,7 +14,6 @@ use Waffle\Commons\Contracts\Telemetry\Metrics\MetricsCollectorInterface;
 use Waffle\Commons\Contracts\Telemetry\Metrics\MetricsRegistryInterface;
 use Waffle\Commons\Contracts\Telemetry\Metrics\NullMetricsRegistry;
 use Waffle\Commons\Log\Channel\LogChannel;
-use Waffle\Commons\Log\StreamLogger;
 use Waffle\Commons\Pipeline\Health\ReadinessProbe;
 use Waffle\Commons\Pipeline\Middleware\ProbeMiddleware;
 use Waffle\Commons\Telemetry\Collector\GcCollector;
@@ -114,7 +113,7 @@ final class MetricsFactory
             ));
         }
 
-        ($logger ?? new StreamLogger(channel: LogChannel::SECURITY))->warning(sprintf(
+        ($logger ?? LoggerFactory::create(LogChannel::SECURITY))->warning(sprintf(
             '%s est ignoré hors production : il faut %s. Il n\'ouvre donc aucun accès par jeton ; '
             . 'générez-le au hasard : openssl rand -hex 32.',
             self::TOKEN_ENV_KEY,

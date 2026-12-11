@@ -19,6 +19,12 @@
         <ini name="error_reporting" value="-1"/>
         <server name="APP_ENV" value="test" force="true"/>
         <server name="SHELL_VERBOSITY" value="-1"/>
+        <!-- Les journaux JSON de l'application (Workspace\Factory\LoggerFactory) vont dans
+             var/log/test.log, pas dans la sortie de PHPUnit : les tests négatifs ne la
+             couvrent plus. Le fichier repart vide à chaque lancement (tests/bootstrap.php).
+             Défaut non forcé : `WAFFLE_LOG_STREAM=php://stderr vendor/bin/phpunit` les
+             affiche de nouveau. -->
+        <env name="WAFFLE_LOG_STREAM" value="var/log/test.log"/>
     </php>
     <testsuites>
         <testsuite name="Test Suite">
